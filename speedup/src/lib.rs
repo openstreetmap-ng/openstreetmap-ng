@@ -19,17 +19,18 @@ impl GPSTracePixelBatches {
     fn __iter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
         slf
     }
-    fn __next__(&mut self) -> Option<Vec<(u32, u32)>> {
-        self.inner.next()
+    fn __next__(&mut self, py: Python<'_>) -> Option<Vec<(u32, u32)>> {
+        py.detach(|| self.inner.next())
     }
 }
 
 #[pyfunction]
 fn gps_trace_pixel_batches(
+    py: Python<'_>,
     segments: Vec<Vec<(f64, f64)>>,
     zoom: u8,
 ) -> PyResult<GPSTracePixelBatches> {
-    gps_batches::PixelBatches::new(segments, zoom)
+    py.detach(|| gps_batches::PixelBatches::new(segments, zoom))
         .map(|inner| GPSTracePixelBatches { inner })
         .ok_or_else(|| pyo3::exceptions::PyValueError::new_err("Invalid GPS coordinates or zoom"))
 }
