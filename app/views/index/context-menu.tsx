@@ -19,9 +19,8 @@ export const configureContextMenu = (map: MaplibreMap) => {
   const ctx = signal({ lon: 0, lat: 0, zoom: 0 } satisfies LonLatZoom)
 
   const ctxCoordText = computed(() => {
-    const { lon, lat, zoom } = ctx.value
-    const precision = zoomPrecision(zoom)
-    return `${lon.toFixed(precision)}, ${lat.toFixed(precision)}`
+    const location = ctx.value
+    return formatPoint(location, zoomPrecision(location.zoom))
   })
 
   const ctxGeoText = computed(() => formatCoordinate(ctx.value))
