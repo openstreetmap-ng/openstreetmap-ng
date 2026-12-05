@@ -12,6 +12,18 @@ runs:
         nixpkgs_hash=$(grep -Eom1 'archive/[0-9a-f]{40}\.tar\.gz' shell.nix | cut -d'/' -f2 | cut -d'.' -f1)
         echo "NIXPKGS_HASH=$nixpkgs_hash" >> $GITHUB_ENV
         echo "CACHE_KEY=${{ runner.os }}-$nixpkgs_hash" >> $GITHUB_ENV
+        native_cpu_key=$(
+          {
+            uname -m
+            if [[ "$RUNNER_OS" == Linux ]]; then
+              awk '/^(model name|flags|Features)[[:space:]]*:/ { print; if ($1 == "flags" || $1 == "Features") exit }' /proc/cpuinfo
+            else
+              sysctl -n hw.cputype hw.cpusubtype machdep.cpu.brand_string
+              sysctl -n machdep.cpu.features machdep.cpu.leaf7_features 2>/dev/null || true
+            fi
+          } | shasum -a 256 | awk '{print $1}'
+        )
+        echo "NATIVE_CPU_KEY=$native_cpu_key" >> $GITHUB_ENV
 
     - uses: nix-community/cache-nix-action@v6
       with:
@@ -26,7 +38,8 @@ runs:
     - name: Cache files and packages
       uses: actions/cache@v4
       with:
-        key: pkg-${{ env.CACHE_KEY }}-${{ hashFiles('uv.lock', 'bun.lock', 'speedup/Cargo.lock', 'rust-toolchain.toml') }}
+        # shell.nix compiles native artifacts for the runner's CPU.
+        key: pkg-${{ env.CACHE_KEY }}-${{ hashFiles('uv.lock', 'bun.lock', 'speedup/Cargo.lock', 'rust-toolchain.toml') }}-native-${{ env.NATIVE_CPU_KEY }}
         path: |
           ~/.bun/install/cache
           ~/.cache/uv
