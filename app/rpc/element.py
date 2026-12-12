@@ -35,6 +35,8 @@ from app.models.proto.element_pb2 import (
     GetMapResponse,
     GetRequest,
     GetResponse,
+    GetTagHistoryRequest,
+    GetTagHistoryResponse,
     RenderData,
 )
 from app.models.proto.shared_pb2 import (
@@ -204,6 +206,23 @@ class _Service(Service):
         for element_data in elements_data:
             response.elements.add().CopyFrom(element_data)
         return response
+
+    @override
+    async def get_tag_history(self, request: GetTagHistoryRequest, ctx: RequestContext):
+        ref = request.element
+        tid = typed_element_id(ElementType.Name(ref.type), ElementId(ref.id))
+        versions = await ElementQuery.find_tag_history(tid, limit=request.limit)
+        if not versions:
+            raise_for.element_not_found(tid)
+
+        return GetTagHistoryResponse(
+            versions=[
+                GetTagHistoryResponse.Version(
+                    version=version, visible=visible, tags=tags or {}
+                )
+                for version, visible, tags in versions
+            ]
+        )
 
 
 service = _Service()

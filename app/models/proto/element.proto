@@ -17,6 +17,10 @@ service Service {
   rpc GetHistory(GetHistoryRequest) returns (GetHistoryResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+
+  rpc GetTagHistory(GetTagHistoryRequest) returns (GetTagHistoryResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
 }
 
 message GetMapRequest {
@@ -50,6 +54,25 @@ message GetHistoryRequest {
 message GetHistoryResponse {
   StandardPaginationState state = 1 [(buf.validate.field).required = true];
   repeated Data elements = 2;
+}
+
+message GetTagHistoryRequest {
+  ElementRef element = 1 [(buf.validate.field).required = true];
+  uint32 limit = 2 [(buf.validate.field).uint32 = {
+    gte: 1
+    lte: 50
+  }];
+}
+
+message GetTagHistoryResponse {
+  message Version {
+    uint64 version = 1;
+    bool visible = 2;
+    map<string, string> tags = 3;
+  }
+
+  // Newest first. Deleted versions have no tags.
+  repeated Version versions = 1;
 }
 
 message Data {
