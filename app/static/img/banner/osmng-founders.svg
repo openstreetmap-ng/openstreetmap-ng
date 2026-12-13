@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">OpenStreetMap-NG Founder</title>
+  <defs>
+    <linearGradient id="brass" x2=".28" y2="1">
+      <stop stop-color="#fff2ad"/>
+      <stop offset=".4" stop-color="#f7bb49"/>
+      <stop offset=".72" stop-color="#ffdf81"/>
+      <stop offset="1" stop-color="#cb7926"/>
+    </linearGradient>
+    <linearGradient id="ribbon" x2="0" y2="1">
+      <stop stop-color="#fff1a3"/>
+      <stop offset="1" stop-color="#ffbb42"/>
+    </linearGradient>
+    <clipPath id="map">
+      <path d="M45 49Q68 49 89 59L128 48Q150 50 168 59L207 48L216 86L207 125L216 166L165 181H60L41 160L50 124L43 86L51 73Z"/>
+    </clipPath>
+    <path id="ng" d="M62 147V77H80L108 116V77H126V147H108L80 108V147Z M200 90L185 101A19 19 0 1 0 184 122H168V107H203C206 133 190 149 168 149A37 37 0 1 1 200 90Z"/>
+  </defs>
+
+  <!-- Compass bezel -->
+  <circle cx="128" cy="128" r="121" fill="url(#brass)" stroke="#112f32" stroke-width="6"/>
+  <circle cx="128" cy="128" r="110" fill="#123f41" stroke="#fff2b4" stroke-width="3"/>
+  <path fill="none" stroke="#eab95c" stroke-width="3" d="M74 38L78 45 M182 38L178 45 M27 101L34 103 M229 101L222 103 M23 128H34 M233 128H222 M27 155L34 153 M229 155L222 153 M101 229L103 222 M155 229L153 222"/>
+  <path fill="#ffdb76" d="M128 12L133 27L148 32L133 37L128 52L123 37L108 32L123 27Z M98 30L104 36L98 42L92 36Z M158 30L164 36L158 42L152 36Z"/>
+  <path fill="#ffdf80" d="M119 224L128 215L137 224L128 233Z"/>
+
+  <!-- Folded map and NG monogram, based on resources/logo.webp -->
+  <g clip-path="url(#map)">
+    <path fill="#cdf2a8" d="M40 46H218V182H40Z"/>
+    <path fill="#91d47d" d="M38 98L70 87L88 96L104 124L84 154L55 141L38 148Z M129 40H220V61L192 78L172 72L156 81L124 60Z M155 151L200 133L220 150V184H142Z"/>
+    <path fill="none" stroke="#84b677" stroke-width="2.5" d="M42 63Q76 83 96 70T137 69T195 60 M47 174Q62 151 92 165T150 163T211 157"/>
+    <path fill="none" stroke="#77b6d9" stroke-width="7" d="M28 156L83 121L123 125L155 101L169 104L221 76 M117 125L144 176"/>
+    <path fill="none" stroke="#dd8061" stroke-width="4" d="M73 40L66 67L102 81L112 143L92 169L109 183 M116 134L164 157L204 142L221 148"/>
+    <path fill="#185533" opacity=".15" d="M89 59L128 48L136 90L126 126L134 179L89 187L82 122L92 86Z M168 59L207 48L218 85L207 125L219 171L170 184L164 122L174 86Z"/>
+  </g>
+  <g fill="#102e31" stroke="#102e31" stroke-linejoin="round" stroke-width="10">
+    <use href="#ng" y="4"/>
+    <use href="#ng"/>
+  </g>
+  <use href="#ng" fill="white"/>
+
+  <!-- Founder ribbon. Outlined letters keep the mark independent of fonts. -->
+  <g stroke="#112f32" stroke-width="5" stroke-linejoin="round">
+    <path fill="#e49831" d="M49 173H4L16 195L4 217H49Z M207 173H252L240 195L252 217H207Z"/>
+    <path fill="#a45724" d="M28 207L49 217V207Z M228 207L207 217V207Z"/>
+    <rect x="28" y="163" width="200" height="45" rx="5" fill="url(#ribbon)"/>
+  </g>
+  <g fill="#112f32" fill-rule="evenodd" transform="translate(44 173)">
+    <path d="M0 0H17V5H6V10H16V15H6V25H0Z"/>
+    <path d="M31 0Q42 0 42 12.5T31 25T20 12.5T31 0 M31 5Q26 5 26 12.5T31 20T36 12.5T31 5"/>
+    <path d="M46 0H52V15Q52 20 56 20T60 15V0H66V15Q66 25 56 25T46 15Z"/>
+    <path d="M71 25V0H77L86 14V0H92V25H86L77 11V25Z"/>
+    <path d="M97 0H106Q118 0 118 12.5T106 25H97Z M103 5V20H106Q112 20 112 12.5T106 5Z"/>
+    <path d="M122 0H140V5H128V10H139V15H128V20H140V25H122Z"/>
+    <path d="M145 0H156Q165 0 165 8Q165 13 160 15L167 25H160L154 16H151V25H145Z M151 5V11H156Q159 11 159 8T156 5Z"/>
+  </g>
+</svg>
