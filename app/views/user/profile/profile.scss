@@ -105,6 +105,13 @@
       opacity: 0.5;
     }
 
+    .form-feedback {
+      position: absolute;
+      top: 100%;
+      z-index: 1;
+      width: min(20rem, 85vw);
+    }
+
     .dropdown {
       position: absolute;
       bottom: 1.125rem;

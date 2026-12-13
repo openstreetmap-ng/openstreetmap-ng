@@ -1,12 +1,48 @@
+from io import BytesIO
+
+import pytest
 from httpx import AsyncClient
+from PIL import Image as PILImage
 
 from app.models.proto.settings_pb2 import (
+    UpdateAvatarRequest,
     UpdateDescriptionRequest,
     UpdateSocialsRequest,
 )
 from app.models.types import DisplayName
 from app.queries.user_profile_query import UserProfileQuery
 from app.queries.user_query import UserQuery
+
+
+@pytest.mark.parametrize('pixel_limit', [75, 40])
+async def test_avatar_too_many_pixels(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch, pixel_limit: int
+):
+    # Exercise both Pillow's warning and error thresholds with a tiny fixture.
+    buf = BytesIO()
+    PILImage.new('RGB', (10, 10)).save(buf, 'PNG')
+    monkeypatch.setattr(PILImage, 'MAX_IMAGE_PIXELS', pixel_limit)
+    client.headers['Authorization'] = 'User user1'
+    r = await client.post(
+        '/rpc/settings.Service/UpdateAvatar',
+        headers={'Content-Type': 'application/proto'},
+        content=UpdateAvatarRequest(avatar_file=buf.getvalue()).SerializeToString(),
+    )
+    assert r.status_code == 400, r.text
+    assert r.json()['code'] == 'invalid_argument'
+    assert 'too many pixels' in r.json()['message']
+
+
+async def test_unreadable_avatar(client: AsyncClient):
+    client.headers['Authorization'] = 'User user1'
+    r = await client.post(
+        '/rpc/settings.Service/UpdateAvatar',
+        headers={'Content-Type': 'application/proto'},
+        content=UpdateAvatarRequest(avatar_file=b'not an image').SerializeToString(),
+    )
+    assert r.status_code == 400, r.text
+    assert r.json()['code'] == 'invalid_argument'
+    assert "couldn't read" in r.json()['message']
 
 
 async def test_update_description_roundtrip(client: AsyncClient):

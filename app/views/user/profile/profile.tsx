@@ -8,7 +8,11 @@ import { useSignal } from "@preact/signals"
 import { PageSchema, type PageValid } from "@proto/profile_pb"
 import { Service, UpdateAvatarRequest_Preset } from "@proto/settings_pb"
 import { toSentenceCase } from "@std/text/unstable-to-sentence-case"
-import { config, USER_RECENT_ACTIVITY_ENTRIES } from "@utils/config"
+import {
+  AVATAR_UPLOAD_MAX_SIZE,
+  config,
+  USER_RECENT_ACTIVITY_ENTRIES,
+} from "@utils/config"
 import { tRich } from "@utils/i18n"
 import { mountProtoPage } from "@utils/proto-page"
 import { t } from "i18next"
@@ -249,12 +253,20 @@ const AvatarForm = ({
       class="avatar-form"
       method={Service.method.updateAvatar}
       buildRequest={async ({ formData }) => {
-        const avatarFile = await formDataBytes(formData, "avatar_file")
-        if (avatarFile.length) {
+        const file = formData.get("avatar_file") as File
+        if (file.name) {
+          if (!file.size) throw new Error(t("validation.unreadable_image"))
+          if (file.size > AVATAR_UPLOAD_MAX_SIZE)
+            throw new Error(
+              t("validation.image_file_too_large", {
+                limit: AVATAR_UPLOAD_MAX_SIZE / 1024 ** 2,
+              }),
+            )
+
           return {
             avatar: {
               case: "avatarFile" as const,
-              value: avatarFile,
+              value: await formDataBytes(formData, "avatar_file"),
             },
           }
         }
@@ -275,7 +287,10 @@ const AvatarForm = ({
         accept="image/*"
         ref={fileInputRef}
         onChange={(e) => {
+          if (!e.currentTarget.files!.length) return
           e.currentTarget.form!.requestSubmit()
+          // StandardForm has captured the file. Allow retrying the same selection.
+          e.currentTarget.value = ""
         }}
       />
       <img
