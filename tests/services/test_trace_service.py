@@ -1,3 +1,5 @@
+from compression import zstd
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -27,9 +29,32 @@ class _FakeStorage:
         self.deleted.append(key)
 
 
+def _install_sync_compressor(monkeypatch: pytest.MonkeyPatch) -> bytes:
+    """Replace the thread-based heavy compressor with a synchronous call.
+
+    The test session shares one event loop; creating the default executor here
+    leaves worker threads alive until interpreter shutdown, which crashes the
+    Cython-compiled test run during teardown. The compression itself is still
+    real zstd at the heavy level.
+    """
+    frame = zstd.compress(
+        b'<gpx></gpx>',
+        options={zstd.CompressionParameter.compression_level: 22},
+    )
+
+    async def fake_compress_heavier(buffer: bytes):
+        return SimpleNamespace(data=frame, suffix='.zst', metadata={'zstd_level': '22'})
+
+    monkeypatch.setattr(
+        trace_service.TraceFile, 'compress_heavier', fake_compress_heavier
+    )
+    return frame
+
+
 async def test_recompression_swaps_file_id_and_deletes_old_file(
     monkeypatch: pytest.MonkeyPatch,
 ):
+    frame = _install_sync_compressor(monkeypatch)
     storage = _FakeStorage()
     updates: list[dict[str, Any]] = []
 
@@ -47,6 +72,7 @@ async def test_recompression_swaps_file_id_and_deletes_old_file(
     data, suffix, metadata = storage.saved[0]
     assert suffix == '.zst'
     assert metadata == {'zstd_level': '22'}
+    assert data == frame, 'the heavy frame must be stored as is'
     assert data.startswith(b'\x28\xb5\x2f\xfd'), 'payload must be a zstd frame'
 
     assert len(updates) == 1
@@ -62,6 +88,7 @@ async def test_recompression_swaps_file_id_and_deletes_old_file(
 async def test_recompression_keeps_old_file_when_trace_moved_on(
     monkeypatch: pytest.MonkeyPatch,
 ):
+    _install_sync_compressor(monkeypatch)
     storage = _FakeStorage()
 
     async def fake_update(table: str, values: dict[str, Any], **kwargs: Any):
@@ -102,6 +129,7 @@ async def test_recompression_failure_does_not_propagate(
 async def test_recompression_cleans_up_when_update_fails(
     monkeypatch: pytest.MonkeyPatch,
 ):
+    _install_sync_compressor(monkeypatch)
     storage = _FakeStorage()
 
     async def failing_update(table: str, values: dict[str, Any], **kwargs: Any):
