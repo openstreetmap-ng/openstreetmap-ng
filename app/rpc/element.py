@@ -2,7 +2,6 @@ from asyncio import TaskGroup
 from typing import override
 
 from connectrpc.request import RequestContext
-from psycopg.sql import SQL, Identifier
 from shapely import get_coordinates
 
 from app.config import (
@@ -15,7 +14,7 @@ from app.format import FormatRender
 from app.format.element_list import FormatElementList
 from app.lib.geo.parse import parse_bbox
 from app.lib.render.rich_text import process_rich_text_plain
-from app.lib.standard.pagination import sp_num_pages, sp_paginate_query
+from app.lib.standard.pagination import sp_num_pages, sp_paginate_table
 from app.lib.text.feature_icon import features_icons
 from app.lib.text.feature_name import features_names
 from app.lib.text.translation import t
@@ -122,14 +121,13 @@ class _Service(Service):
             if request.HasField('page_size')
             else ELEMENT_HISTORY_PAGE_SIZE
         )
-        elements, state = await sp_paginate_query(
+        elements, state = await sp_paginate_table(
             Element,
             request.state,
-            select=SQL('*'),
-            from_=Identifier('element'),
+            table='element',
             where=t'typed_id = {tid}',
-            cursor_key='sequence_id',
-            id_key='version',
+            cursor_column='sequence_id',
+            id_column='version',
             page_size=page_size,
             cursor_kind='id',
             order_dir='desc',
