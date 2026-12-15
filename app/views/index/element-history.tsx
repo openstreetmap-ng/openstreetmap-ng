@@ -14,14 +14,19 @@ import {
 import { defineRoute } from "@index/router"
 import { focusObjects } from "@map/layers/focus-layer"
 import { convertRenderElementsData } from "@map/render-objects"
-import type { ReadonlySignal } from "@preact/signals"
+import { type ReadonlySignal, useSignal } from "@preact/signals"
 import { type DataValid, Service } from "@proto/element_pb"
 import { ElementType } from "@proto/shared_pb"
 import { setPageTitle } from "@runtime/title"
 import { tagsDiffStorage } from "@utils/local-storage"
+import { queryParam } from "@utils/path-codecs"
+import { currentUrlSignal, readUrlQueryParam, updateUrl } from "@utils/url-state"
 import { t } from "i18next"
 import type { Map as MaplibreMap } from "maplibre-gl"
 import { useEffect, useRef } from "preact/hooks"
+
+const HISTORY_SIZES = [5, 10, 20]
+const LIMIT_QUERY = queryParam.positiveInt()
 
 const getPageTitle = (type: ElementTypeSlug, id: string) => {
   switch (type) {
@@ -74,6 +79,76 @@ const ElementHistoryEntry = ({ map, data }: { map: MaplibreMap; data: DataValid 
   )
 }
 
+// History is newest first. Keep the two endpoints in chronological order.
+const VersionComparison = ({ elements }: { elements: readonly DataValid[] }) => {
+  const older = useSignal(elements.length - 1)
+  const newer = useSignal(0)
+  const before = elements[older.value]!
+  const after = elements[newer.value]!
+  const changed = (tags: Record<string, string>, other: Record<string, string>) =>
+    Object.fromEntries(
+      Object.entries(tags).filter(([key, value]) => other[key] !== value),
+    )
+  const tags = changed(after.tags, before.tags)
+  const tagsOld = changed(before.tags, after.tags)
+  const from = before.location
+  const to = after.location
+
+  return (
+    <details class="section">
+      <summary>{t("element.compare_versions")}</summary>
+      <div class="d-flex gap-2 my-2">
+        {[older, newer].map((selection) => (
+          <label
+            class="flex-fill"
+            key={selection === older ? "older" : "newer"}
+          >
+            {selection === older
+              ? t("element.older_version")
+              : t("element.newer_version")}
+            <select
+              class="form-select form-select-sm"
+              value={selection.value}
+              onChange={(e) => {
+                selection.value = Number(e.currentTarget.value)
+              }}
+            >
+              {elements.map(({ ref }, index) => (
+                <option
+                  key={ref.version}
+                  value={index}
+                  disabled={
+                    selection === older ? index <= newer.value : index >= older.value
+                  }
+                >
+                  {t("browse.version")} {ref.version}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </div>
+      {from && to && (from.lon !== to.lon || from.lat !== to.lat) && (
+        <p
+          class="small text-break"
+          dir="ltr"
+        >
+          {from.lat}, {from.lon} → {to.lat}, {to.lon}
+        </p>
+      )}
+      {Object.keys(tags).length || Object.keys(tagsOld).length ? (
+        <Tags
+          tags={tags}
+          tagsOld={tagsOld}
+          diff
+        />
+      ) : (
+        <p class="text-body-secondary mb-0">{t("element.unchanged_tags")}</p>
+      )}
+    </details>
+  )
+}
+
 const ElementHistorySidebar = ({
   map,
   type,
@@ -84,6 +159,9 @@ const ElementHistorySidebar = ({
   id: ReadonlySignal<bigint>
 }) => {
   const title = getPageTitle(type.value, id.toString())
+
+  const limit = readUrlQueryParam("limit", LIMIT_QUERY, currentUrlSignal.value)
+  const pageSize = limit && HISTORY_SIZES.includes(limit) ? limit : 10
 
   setPageTitle(title)
 
@@ -114,12 +192,37 @@ const ElementHistorySidebar = ({
             </label>
           </div>
         </SidebarHeader>
+        <label class="d-flex align-items-center gap-2 my-2">
+          {t("element.versions_per_page")}
+          <select
+            class="form-select form-select-sm w-auto"
+            value={pageSize}
+            onChange={(e) => {
+              const value = e.currentTarget.value
+              updateUrl((url) => {
+                url.searchParams.delete("page")
+                if (value === "10") url.searchParams.delete("limit")
+                else url.searchParams.set("limit", value)
+              }, "push")
+            }}
+          >
+            {HISTORY_SIZES.map((size) => (
+              <option
+                key={size}
+                value={size}
+              >
+                {size}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
 
       <StandardPagination
         method={Service.method.getHistory}
         request={{
           element: { type: ElementType[type.value], id: id.value },
+          pageSize,
           tagsDiff: tagsDiffStorage.value,
         }}
         urlKey="page"
@@ -132,6 +235,12 @@ const ElementHistorySidebar = ({
       >
         {(resp) => (
           <div class="section p-0">
+            {resp.elements.length > 1 && (
+              <VersionComparison
+                key={resp.elements[0]!.ref.version}
+                elements={resp.elements}
+              />
+            )}
             <div>
               {resp.elements.map((entry) => (
                 <ElementHistoryEntry
