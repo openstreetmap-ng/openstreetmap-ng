@@ -47,6 +47,13 @@ changesets_history:
   changesets_above: Changesets above
   changesets_below: Changesets below
 element:
+  history_view: History view
+  version_history: Version history
+  tag_history: "Tag history · Latest {{limit}} versions"
+  tag_key: Tag key
+  tag_absent: Tag absent
+  deleted_version: Element deleted
+  no_tags_in_range: No tags in these versions.
   tags_diff_mode: Tags diff mode
   highlight_changed_tags_between_versions: Highlight changed tags between versions
 note:

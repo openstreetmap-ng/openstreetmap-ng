@@ -223,6 +223,21 @@ class ElementQuery:
         )
 
     @staticmethod
+    async def find_tag_history(
+        typed_id: TypedElementId, *, limit: int
+    ) -> list[tuple[int, bool, dict[str, str] | None]]:
+        """Get recent versions without loading geometry or member lists."""
+        return await db_fetchrows(
+            t"""
+                SELECT version, visible, CASE WHEN visible THEN tags END
+                FROM element
+                WHERE typed_id = {typed_id}
+                ORDER BY version DESC
+            """,
+            limit=limit,
+        )
+
+    @staticmethod
     async def find_by_versioned_refs(
         versioned_refs: list[tuple[TypedElementId, int]],
         *,
