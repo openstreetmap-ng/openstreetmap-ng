@@ -1,4 +1,5 @@
 import logging
+from asyncio import Task, get_running_loop
 from typing import Any
 
 from fastapi import UploadFile
@@ -111,6 +112,15 @@ class TraceService:
                         'visibility': trace_init['visibility'],
                     },
                 )
+
+                # Level 22 compression is slow, so recompress after the response
+                # and swap the stored file in the background. Upload stays fast.
+                task = get_running_loop().create_task(
+                    _recompress_trace_file(trace_id, trace_init['file_id'], file)
+                )
+                _background_tasks.add(task)
+                task.add_done_callback(_background_tasks.discard)
+
                 return trace_id
 
         except Exception:
@@ -191,3 +201,49 @@ class TraceService:
 
         # After successful delete, also remove the file
         await TRACE_STORAGE.delete(file_id)
+
+
+# Strong references to in-flight recompression tasks, so the event loop
+# cannot garbage-collect them before they finish.
+_background_tasks: set[Task[None]] = set()
+
+
+async def _recompress_trace_file(
+    trace_id: TraceId, file_id: StorageKey, file: bytes
+) -> None:
+    """Recompress an uploaded trace file with the heaviest zstd level.
+
+    Runs after the upload response. Failures are logged and never propagated,
+    because the initial file is already stored and valid at this point.
+    """
+    try:
+        result = await TraceFile.compress_heavier(file)
+        new_file_id = await TRACE_STORAGE.save(
+            result.data, result.suffix, result.metadata
+        )
+    except Exception:
+        logging.exception('Failed to recompress trace file %r', file_id)
+        return
+
+    try:
+        # Swap only while the trace still references the file that was just
+        # recompressed. The trace may be deleted or updated in the meantime.
+        row = await db_update(
+            'trace',
+            {'file_id': new_file_id},
+            where={'id': trace_id, 'file_id': file_id},
+            returning='id',
+            assert_returning=False,
+        )
+    except Exception:
+        logging.exception('Failed to update recompressed trace file %r', new_file_id)
+        await TRACE_STORAGE.delete(new_file_id)
+        return
+
+    if row is None:
+        # The trace moved on, so the new file is orphaned.
+        await TRACE_STORAGE.delete(new_file_id)
+        return
+
+    await TRACE_STORAGE.delete(file_id)
+    logging.debug('Recompressed trace file %r to %r', file_id, new_file_id)
