@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="-10 -16 276 276" role="img" aria-labelledby="title desc">
+  <title id="title">OpenStreetMap-NG Founder</title>
+  <desc id="desc">First light over a folded green map with white NG lettering.</desc>
+  <defs>
+    <linearGradient id="dawn" x2="0" y2="1">
+      <stop stop-color="#ffe77d"/>
+      <stop offset="1" stop-color="#ff8731"/>
+    </linearGradient>
+    <linearGradient id="paper" x2=".35" y2="1">
+      <stop stop-color="#f2ffbc"/>
+      <stop offset="1" stop-color="#92da78"/>
+    </linearGradient>
+    <path id="sheet" d="M27 77Q26 69 34 72L77 87 128 70 179 87 222 72Q230 69 229 77L223 134 231 193Q232 199 226 201L180 218 128 201 76 218 30 201Q24 199 25 193L33 134Z"/>
+    <clipPath id="folds">
+      <use href="#sheet"/>
+    </clipPath>
+    <path id="letters" d="M52 176V111H69L96 147V111H114V176H98L70 140V176Z
+      M187 131C182 126 176 124 169 124C157 124 149 133 149 144S157 164 169 164Q183 164 186 153H167V139H205V144C205 165 191 179 169 179C147 179 131 165 131 144S147 109 169 109C181 109 191 112 199 120Z"/>
+    <path id="rays" d="M128 10V24M83 22L90 34M173 22L166 34M50 51L62 59M206 51L194 59"/>
+    <path id="road" d="M50 69L62 97 98 117 106 155 162 191 198 180 213 210"/>
+  </defs>
+  <g stroke="#102e32" stroke-linejoin="round">
+    <use href="#rays" stroke-width="12" stroke-linecap="round"/>
+    <use href="#rays" stroke="#ffbe41" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="128" cy="105" r="66" fill="url(#dawn)" stroke-width="7"/>
+    <path d="M76 80A57 57 0 0 1 180 80" fill="none" stroke="#fff5bf" stroke-width="4" stroke-linecap="round"/>
+    <use href="#sheet" y="6" fill="#102e32" stroke-width="7"/>
+    <use href="#sheet" fill="url(#paper)" stroke-width="7"/>
+  </g>
+  <g clip-path="url(#folds)">
+    <path fill="#7dcc70" d="M14 71Q62 67 50 92T64 112Q82 106 82 126L13 140ZM136 70Q134 94 153 94T175 108C186 135 226 114 236 136V70ZM96 223C65 203 94 184 113 187S135 166 158 174S191 185 203 216Z"/>
+    <path d="M17 114Q55 85 71 104T120 111Q144 99 120 81L94 60M154 61C149 107 210 94 240 144M153 223C136 194 167 197 175 200S208 210 216 186 236 168 240 168M14 198C59 165 104 179 70 225" fill="none" stroke="#418c60" stroke-width="2" opacity=".55"/>
+    <path d="M237 85C202 92 220 121 191 133S140 135 122 172 89 172 58 184L11 202" fill="none" stroke="#62beda" stroke-width="10"/>
+    <use href="#road" fill="none" stroke="#fff6cc" stroke-width="8"/>
+    <use href="#road" fill="none" stroke="#ef8264" stroke-width="3"/>
+    <path d="M77 87L128 70V201L76 218ZM179 87L230 69V209L180 218Z" fill="#066258" opacity=".22"/>
+    <path d="M77 87L76 218M128 70V201M179 87L180 218" fill="none" stroke="#fff" stroke-width="2" opacity=".48"/>
+    <path d="M20 69L77 90 128 73 179 90 236 69" fill="none" stroke="#ffffde" stroke-width="5"/>
+  </g>
+  <use href="#sheet" fill="none" stroke="#102e32" stroke-linejoin="round" stroke-width="7"/>
+  <g stroke-linejoin="round" stroke="#102e32">
+    <use href="#letters" y="4" fill="#102e32" stroke-width="10"/>
+    <use href="#letters" fill="#fff" stroke-width="9" paint-order="stroke"/>
+  </g>
+</svg>
