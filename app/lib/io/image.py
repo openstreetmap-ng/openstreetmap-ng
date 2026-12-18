@@ -10,8 +10,8 @@ from typing import TYPE_CHECKING, Literal, NamedTuple, TypeAlias, overload
 import cython
 from blurhash_rs import blurhash_encode
 from PIL import ImageOps, ImageSequence
+from PIL.Image import DecompressionBombWarning, Resampling
 from PIL.Image import Image as PILImage
-from PIL.Image import Resampling
 from PIL.Image import open as open_image
 from sizestr import sizestr
 
@@ -40,7 +40,9 @@ if cython.compiled:
 else:
     from math import sqrt
 
-# TODO: test 200MP file
+
+class ImageDecodeError(Exception):
+    """The supplied image could not be decoded."""
 
 
 class _Animation(NamedTuple):
@@ -104,6 +106,7 @@ class Image:
         """Normalize the avatar image."""
         return await _normalize_image(
             data,
+            check_avatar=True,
             min_ratio=1 / AVATAR_MAX_RATIO,
             max_ratio=AVATAR_MAX_RATIO,
             max_megapixels=AVATAR_MAX_MEGAPIXELS,
@@ -199,6 +202,21 @@ async def _get_pipeline():
         yield _PIPE
 
 
+def _decode_image(data: bytes):
+    img = open_image(BytesIO(data))
+    ImageOps.exif_transpose(img, in_place=True)
+    return img, img.size, _extract_animation(img)
+
+
+def _decode_avatar(data: bytes):
+    # Pillow can fail on open, when loading pixels, or on a later frame.
+    try:
+        with warnings.catch_warnings(action='error', category=DecompressionBombWarning):
+            return _decode_image(data)
+    except (OSError, ValueError, SyntaxError, EOFError) as exc:
+        raise ImageDecodeError from exc
+
+
 @overload
 async def _normalize_image(
     data: bytes,
@@ -209,6 +227,7 @@ async def _normalize_image(
     max_megapixels: int | None = None,
     max_side: int | None = None,
     max_file_size: int | None = None,
+    check_avatar: bool = False,
     return_img: Literal[False] = False,
 ) -> bytes: ...
 @overload
@@ -221,6 +240,7 @@ async def _normalize_image(
     max_megapixels: int | None = None,
     max_side: int | None = None,
     max_file_size: int | None = None,
+    check_avatar: bool = False,
     return_img: Literal[True] = ...,
 ) -> tuple[bytes, PILImage]: ...
 async def _normalize_image(
@@ -232,6 +252,7 @@ async def _normalize_image(
     max_megapixels: int | None = None,
     max_side: int | None = None,
     max_file_size: int | None = None,
+    check_avatar: bool = False,
     return_img: bool = False,
 ):
     """
@@ -242,13 +263,11 @@ async def _normalize_image(
     - Megapixels: downscale
     - File size: reduce quality
     """
-    img = open_image(BytesIO(data))
-    ImageOps.exif_transpose(img, in_place=True)
-
-    # normalize shape ratio
     img_width: cython.size_t
     img_height: cython.size_t
-    img_width, img_height = img.size
+    img, (img_width, img_height), animation = (
+        _decode_avatar(data) if check_avatar else _decode_image(data)
+    )
 
     crop_box: tuple[int, int, int, int] | None = None
     resize_to: tuple[int, int] | None = None
@@ -289,8 +308,6 @@ async def _normalize_image(
             img_width = max(1, int(img_width / mp_ratio))
             img_height = max(1, int(img_height / mp_ratio))
             resize_to = (img_width, img_height)
-
-    animation = _extract_animation(img)
 
     if resize_to is None and crop_box is None:
         pass

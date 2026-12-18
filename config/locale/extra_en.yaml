@@ -563,6 +563,9 @@ time:
   never: Never
 validation:
   invalid_value: Invalid value
+  image_file_too_large: Choose an image file no larger than {{limit}} MiB.
+  image_too_many_pixels: This image has too many pixels. Reduce its dimensions and try again.
+  unreadable_image: We couldn't read this image. Try a different file.
   display_name_is_taken: This display name is already taken
   new_email_is_current: The new email address is the same as the current one
   invalid_email_address: Invalid email address

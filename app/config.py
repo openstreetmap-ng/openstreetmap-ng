@@ -530,6 +530,9 @@ def _proto_validate(message_cls: type[Message], path: str):
     return out
 
 
+AVATAR_UPLOAD_MAX_SIZE: int = _proto_validate(
+    settings_pb2.UpdateAvatarRequest, 'avatar_file.bytes.max_len'
+)
 CHANGESET_COMMENT_BODY_MAX_LENGTH: int = _proto_validate(
     changeset_pb2.AddCommentRequest, 'body.string.max_len'
 )
@@ -599,9 +602,9 @@ USER_DESCRIPTION_MAX_LENGTH: int = _proto_validate(
 USER_MAX_SOCIALS: int = _proto_validate(
     settings_pb2.UpdateSocialsRequest, 'socials.repeated.max_items'
 )
-REQUEST_BODY_MAX_SIZE = max(TRACE_FILE_UPLOAD_MAX_SIZE, XML_PARSE_MAX_SIZE) + _ByteSize(
-    '8 KiB'
-)
+REQUEST_BODY_MAX_SIZE = max(
+    AVATAR_UPLOAD_MAX_SIZE, TRACE_FILE_UPLOAD_MAX_SIZE, XML_PARSE_MAX_SIZE
+) + _ByteSize('8 KiB')
 
 # -------------------- Logging configuration --------------------
 
