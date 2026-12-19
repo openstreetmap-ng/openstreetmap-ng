@@ -28,7 +28,7 @@ SOFTWARE = (
         'open',
         'ISC',
         'active',
-        'https://www.openstreetmap.org/edit',
+        'https://www.openstreetmap.org/edit?editor=id',
         'https://github.com/openstreetmap/iD',
     ),
     Software(

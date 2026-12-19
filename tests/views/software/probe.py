@@ -95,6 +95,11 @@ class DirectoryTests(unittest.TestCase):
             assert response.status_code == 200
             assert response.content.startswith(b'\x89PNG\r\n\x1a\n')
 
+    def test_id_link_overrides_the_visitors_default_editor(self):
+        page, text = self.page('?platform=web')
+        assert page.projects == ['id']
+        assert 'href="https://www.openstreetmap.org/edit?editor=id"' in text
+
     def test_combined_filters_and_preserved_selection(self):
         page, _ = self.page(
             '?category=editing&platform=windows&license=open&maintenance=active'
