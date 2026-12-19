@@ -1,5 +1,13 @@
 @use "sass:color";
 
+.tags-section {
+  .tags-editor-textarea {
+    font-size: 0.85em;
+    line-height: 1.4;
+    resize: vertical;
+  }
+}
+
 .tags {
   @extend .rounded-2;
 

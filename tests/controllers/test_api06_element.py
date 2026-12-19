@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from typing import Any
 
 from annotated_types import Gt, Len
@@ -559,3 +561,95 @@ async def test_element_visibility(client: AsyncClient):
     assert len(nodes) == 2, 'History must contain 2 versions'
     assert_model(nodes[0], {'@id': node_id, '@version': 1, '@visible': True})
     assert_model(nodes[1], {'@id': node_id, '@version': 2, '@visible': False})
+
+
+async def test_direct_tag_edit_form_post(client: AsyncClient):
+    client.headers['Authorization'] = 'User user1'
+
+    # Create a changeset and a node to edit
+    r = await client.put(
+        '/api/0.6/changeset/create',
+        content=XMLToDict.unparse({
+            'osm': {
+                'changeset': {
+                    'tag': [
+                        {
+                            '@k': 'created_by',
+                            '@v': test_direct_tag_edit_form_post.__name__,
+                        }
+                    ]
+                }
+            }
+        }),
+    )
+    assert r.is_success, r.text
+    changeset_id = int(r.text)
+
+    r = await client.put(
+        '/api/0.6/node/create',
+        content=XMLToDict.unparse({
+            'osm': {
+                'node': {
+                    '@changeset': changeset_id,
+                    '@lon': 1,
+                    '@lat': 2,
+                    'tag': [{'@k': 'amenity', '@v': 'cafe'}],
+                }
+            }
+        }),
+    )
+    assert r.is_success, r.text
+    node_id = int(r.text)
+
+    # Reject unauthenticated requests
+    del client.headers['Authorization']
+    r = await client.post(
+        f'/api/0.6/node/{node_id}/tags',
+        data={'tags': 'amenity=bar', 'comment': 'Anon edit', 'version': '1'},
+    )
+    assert r.status_code == status.HTTP_401_UNAUTHORIZED
+
+    # Restore auth
+    client.headers['Authorization'] = 'User user1'
+
+    # Reject no-op edit
+    r = await client.post(
+        f'/api/0.6/node/{node_id}/tags',
+        data={'tags': 'amenity=cafe', 'comment': 'No change', 'version': '1'},
+    )
+    assert r.status_code == status.HTTP_400_BAD_REQUEST
+
+    # Reject stale version conflict
+    r = await client.post(
+        f'/api/0.6/node/{node_id}/tags',
+        data={'tags': 'amenity=bar', 'comment': 'Stale', 'version': '99'},
+    )
+    assert r.status_code == status.HTTP_409_CONFLICT
+
+    # Reject duplicate keys
+    r = await client.post(
+        f'/api/0.6/node/{node_id}/tags',
+        data={'tags': 'amenity=bar\namenity=pub', 'comment': 'Dup', 'version': '1'},
+    )
+    assert r.status_code == status.HTTP_400_BAD_REQUEST
+
+    # Apply valid edit and verify redirect
+    r = await client.post(
+        f'/api/0.6/node/{node_id}/tags',
+        data={
+            'tags': 'amenity=cafe\nname=Roastery',
+            'comment': 'Add cafe name',
+            'version': '1',
+        },
+        follow_redirects=False,
+    )
+    assert r.status_code == status.HTTP_303_SEE_OTHER
+    assert r.headers['location'] == f'/node/{node_id}'
+
+    # Verify updated tags on latest version
+    r = await client.get(f'/api/0.6/node/{node_id}')
+    assert r.is_success, r.text
+    node: dict = next(v for k, v in XMLToDict.parse(r.content)['osm'] if k == 'node')
+    assert_model(node, {'@id': node_id, '@version': 2})
+    tags = Format06.decode_tags_and_validate(node['tag'])
+    assert tags == {'amenity': 'cafe', 'name': 'Roastery'}

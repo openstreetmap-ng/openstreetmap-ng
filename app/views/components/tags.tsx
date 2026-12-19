@@ -1,8 +1,9 @@
 import { useSignal } from "@preact/signals"
 import { memoize } from "@std/cache/memoize"
 import { union } from "@std/collections/union"
-import { primaryLanguage } from "@utils/config"
+import { CHANGESET_COMMENT_BODY_MAX_LENGTH, primaryLanguage } from "@utils/config"
 import { useDisposeEffect } from "@utils/dispose-scope"
+import { useRef } from "preact/hooks"
 import { getWikiData } from "./tags.macro" with { type: "macro" }
 
 const { localeSets, wikiPages: WIKI_PAGES } = getWikiData()
@@ -354,33 +355,280 @@ const computeDiffRows = (
   return [...rows, ...deleted]
 }
 
+const TAGS_LIMIT = 600
+const TAGS_MAX_SIZE = 65_536
+const TAGS_KEY_MAX_LENGTH = 63
+const TAGS_VALUE_MAX_LENGTH = 255
+
+export const formatTagsAsLines = (tags: Record<string, string>) =>
+  Object.keys(tags)
+    .sort((a, b) => a.localeCompare(b))
+    .map((key) => `${key}=${tags[key]}`)
+    .join("\n")
+
+export const parseTagsFromAttribute = (raw: string | undefined): Record<string, string> => {
+  if (!raw) return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {}
+    const result: Record<string, string> = {}
+    for (const [key, value] of Object.entries(parsed)) {
+      if (typeof value === "string") result[key] = value
+    }
+    return result
+  } catch {
+    return {}
+  }
+}
+
+export const parseTagLines = (
+  rawText: string,
+): { tags: Record<string, string>; error: string | null } => {
+  const normalized = rawText.replaceAll("\r\n", "\n").replaceAll("\r", "\n")
+  const parsed: Record<string, string> = {}
+  let totalSize = 0
+  let count = 0
+
+  const lines = normalized.split("\n")
+  for (let i = 0; i < lines.length; i++) {
+    const rawLine = lines[i]!
+    if (!rawLine.trim()) continue
+
+    const lineNo = i + 1
+    const sepIndex = rawLine.indexOf("=")
+    if (sepIndex === -1) {
+      return { tags: {}, error: `Line ${lineNo}: expected key=value` }
+    }
+
+    const key = rawLine.slice(0, sepIndex).normalize("NFC").trim()
+    const value = rawLine.slice(sepIndex + 1).normalize("NFC").trim()
+
+    if (!key) {
+      return { tags: {}, error: `Line ${lineNo}: tag key cannot be empty` }
+    }
+    if (key.length > TAGS_KEY_MAX_LENGTH) {
+      return {
+        tags: {},
+        error: `Line ${lineNo}: tag key exceeds ${TAGS_KEY_MAX_LENGTH} characters`,
+      }
+    }
+    if (!value) {
+      return { tags: {}, error: `Line ${lineNo}: tag value for '${key}' cannot be empty` }
+    }
+    if (value.length > TAGS_VALUE_MAX_LENGTH) {
+      return {
+        tags: {},
+        error: `Line ${lineNo}: tag value for '${key}' exceeds ${TAGS_VALUE_MAX_LENGTH} characters`,
+      }
+    }
+    if (Object.hasOwn(parsed, key)) {
+      return { tags: {}, error: `Line ${lineNo}: duplicate tag key '${key}'` }
+    }
+
+    parsed[key] = value
+    count += 1
+    if (count > TAGS_LIMIT) {
+      return { tags: {}, error: `Cannot have more than ${TAGS_LIMIT} tags` }
+    }
+
+    totalSize += key.length + value.length
+    if (totalSize > TAGS_MAX_SIZE) {
+      return { tags: {}, error: "Tags size cannot exceed 64 KiB" }
+    }
+  }
+
+  return { tags: parsed, error: null }
+}
+
+export const hasTagChanges = (
+  oldTags: Record<string, string>,
+  newTags: Record<string, string>,
+) => {
+  const oldKeys = Object.keys(oldTags)
+  const newKeys = Object.keys(newTags)
+  if (oldKeys.length !== newKeys.length) return true
+  for (const key of newKeys) {
+    if (!Object.hasOwn(oldTags, key) || oldTags[key] !== newTags[key]) return true
+  }
+  return false
+}
+
 export const Tags = ({
   tags,
   tagsOld,
   diff = false,
+  editable = false,
+  formAction,
+  elementVersion,
 }: {
   tags: Record<string, string>
   tagsOld?: Record<string, string>
   diff?: boolean
+  editable?: boolean
+  formAction?: string
+  elementVersion?: bigint
 }) => {
   const rows = computeDiffRows(tags, tagsOld, diff)
-  if (!rows.length) return null
+  const containerRef = useRef<HTMLDivElement>(null)
+  const isEditing = useSignal(false)
+  const draftText = useSignal("")
+  const comment = useSignal("")
+  const error = useSignal<string | null>(null)
+
+  if (!rows.length && !editable) return null
+
+  const encodedTags = JSON.stringify(tags)
+
+  const handleEditClick = () => {
+    const rawAttr = containerRef.current?.dataset.tags
+    const sourceTags = rawAttr !== undefined ? parseTagsFromAttribute(rawAttr) : tags
+    draftText.value = formatTagsAsLines(sourceTags)
+    comment.value = ""
+    error.value = null
+    isEditing.value = true
+  }
+
+  const handleDiscardClick = () => {
+    isEditing.value = false
+    draftText.value = ""
+    comment.value = ""
+    error.value = null
+  }
+
+  const handleSubmit = (e: SubmitEvent) => {
+    const trimmedComment = comment.value.trim()
+    if (!trimmedComment) {
+      e.preventDefault()
+      error.value = "Changeset comment is required"
+      return
+    }
+    if (trimmedComment.length > CHANGESET_COMMENT_BODY_MAX_LENGTH) {
+      e.preventDefault()
+      error.value = `Changeset comment cannot exceed ${CHANGESET_COMMENT_BODY_MAX_LENGTH} characters`
+      return
+    }
+
+    const parsed = parseTagLines(draftText.value)
+    if (parsed.error) {
+      e.preventDefault()
+      error.value = parsed.error
+      return
+    }
+
+    if (!hasTagChanges(tags, parsed.tags)) {
+      e.preventDefault()
+      error.value = "No tag changes to submit"
+      return
+    }
+
+    error.value = null
+  }
+
+  const textareaRows = Math.max(4, Math.min(16, rows.length + 2))
 
   return (
-    <div class="tags">
-      <table class="table table-sm">
-        <tbody dir="auto">
-          {rows.map((row) => (
-            <TagRow
-              key={row.key}
-              tagKey={row.key}
-              value={row.value}
-              oldValue={row.oldValue}
-              status={row.status}
+    <div
+      ref={containerRef}
+      class="tags-section"
+      data-tags={encodedTags}
+    >
+      {editable && (
+        <div class="tags-header d-flex align-items-center justify-content-between mb-1">
+          <h4 class="mb-0">Tags</h4>
+          {!isEditing.value && (
+            <button
+              class="btn btn-link btn-sm p-0"
+              type="button"
+              onClick={handleEditClick}
+            >
+              Edit text
+            </button>
+          )}
+        </div>
+      )}
+
+      {editable && isEditing.value ? (
+        <form
+          class="tags-editor-form"
+          method="post"
+          action={formAction}
+          onSubmit={handleSubmit}
+        >
+          {elementVersion !== undefined && (
+            <input
+              type="hidden"
+              name="version"
+              value={elementVersion.toString()}
             />
-          ))}
-        </tbody>
-      </table>
+          )}
+          <textarea
+            class="form-control font-monospace tags-editor-textarea mb-2"
+            name="tags"
+            rows={textareaRows}
+            aria-label="Edit tags as key=value lines"
+            value={draftText.value}
+            onInput={(e) => {
+              draftText.value = e.currentTarget.value
+              if (error.value) error.value = null
+            }}
+          />
+          {error.value && (
+            <div
+              class="alert alert-danger py-1 px-2 mb-2 small"
+              role="alert"
+            >
+              {error.value}
+            </div>
+          )}
+          <input
+            class="form-control form-control-sm mb-2"
+            type="text"
+            name="comment"
+            placeholder="Comment"
+            aria-label="Comment"
+            maxLength={CHANGESET_COMMENT_BODY_MAX_LENGTH}
+            required
+            value={comment.value}
+            onInput={(e) => {
+              comment.value = e.currentTarget.value
+              if (error.value) error.value = null
+            }}
+          />
+          <div class="d-flex justify-content-end gap-2">
+            <button
+              class="btn btn-secondary btn-sm"
+              type="button"
+              onClick={handleDiscardClick}
+            >
+              Discard
+            </button>
+            <button
+              class="btn btn-primary btn-sm"
+              type="submit"
+            >
+              Submit
+            </button>
+          </div>
+        </form>
+      ) : (
+        rows.length > 0 && (
+          <div class="tags">
+            <table class="table table-sm">
+              <tbody dir="auto">
+                {rows.map((row) => (
+                  <TagRow
+                    key={row.key}
+                    tagKey={row.key}
+                    value={row.value}
+                    oldValue={row.oldValue}
+                    status={row.status}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )
+      )}
     </div>
   )
 }
