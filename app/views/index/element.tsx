@@ -20,7 +20,7 @@ import {
 } from "@proto/element_pb"
 import { type ElementIconValid, ElementType } from "@proto/shared_pb"
 import { setPageTitle } from "@runtime/title"
-import { API_URL } from "@utils/config"
+import { API_URL, isLoggedIn } from "@utils/config"
 import { pathParam } from "@utils/path-codecs"
 import { t } from "i18next"
 import type { Map as MaplibreMap } from "maplibre-gl"
@@ -334,6 +334,8 @@ const ElementSidebar = ({
       {(d) => {
         const { parents, members } = d.context
         const hasRelations = parents.length > 0 || members.length > 0
+        const canEditTags = isLoggedIn && !d.nextVersion && d.visible
+        const typeText = getElementTypeSlug(d.ref.type)
 
         return (
           <>
@@ -348,7 +350,12 @@ const ElementSidebar = ({
                 />
               )}
 
-              <Tags tags={d.tags} />
+              <Tags
+                tags={d.tags}
+                editable={canEditTags}
+                formAction={`/api/0.6/${typeText}/${d.ref.id}/tags`}
+                elementVersion={d.ref.version}
+              />
 
               {hasRelations && (
                 <div class="elements mt-3">

@@ -1,19 +1,25 @@
+from __future__ import annotations
+
 from asyncio import TaskGroup
 from typing import Annotated, assert_never
 
-from fastapi import APIRouter, Path, Query, Response, status
+from fastapi import APIRouter, Form, Path, Query, Response, status
+from fastapi.responses import RedirectResponse
 
+from app.config import CHANGESET_COMMENT_BODY_MAX_LENGTH
 from app.exceptions.context import raise_for
 from app.format import Format06
-from app.lib.auth.context import api_user
+from app.lib.auth.context import api_user, web_user
 from app.lib.io.xml_body import xml_body
-from app.models.db.element import Element
+from app.models.db.element import Element, ElementInit
 from app.models.db.user import User
 from app.models.element import ElementId, TypedElementId
 from app.models.proto.shared_types import ElementType
 from app.queries.element_query import ElementQuery
 from app.queries.user_query import UserQuery
+from app.services.changeset_service import ChangesetService
 from app.services.optimistic_diff import OptimisticDiff
+from app.validators.tags import validate_tag_edit_submission
 from speedup import (
     element_id,
     typed_element_id,
@@ -50,6 +56,65 @@ async def create_element(
     assigned_ref_map = await OptimisticDiff.run(elements)
     assigned_id = element_id(next(iter(assigned_ref_map.values()))[0])
     return Response(str(assigned_id), media_type='text/plain')
+
+
+@router.post('/{type:element_type}/{id:int}/tags')
+async def update_element_tags(
+    type: ElementType,
+    id: Annotated[ElementId, Path(gt=0)],
+    _: Annotated[User, web_user()],
+    tags_text: Annotated[str, Form(alias='tags')] = '',
+    comment: Annotated[str, Form()] = '',
+    version: Annotated[int | None, Form()] = None,
+):
+    typed_id = typed_element_id(type, id)
+    elements = await ElementQuery.find_by_refs([typed_id], limit=1)
+    element = next(iter(elements), None)
+    if element is None:
+        raise_for.element_not_found(typed_id)
+
+    if not element['visible']:
+        return Response(None, status.HTTP_410_GONE)
+
+    if version is not None and version != element['version']:
+        return Response(
+            'Element version conflict; reload and retry.',
+            status.HTTP_409_CONFLICT,
+            media_type='text/plain',
+        )
+
+    old_tags = element['tags'] or {}
+    try:
+        new_tags, _ = validate_tag_edit_submission(
+            old_tags,
+            tags_text,
+            comment,
+            comment_max_length=CHANGESET_COMMENT_BODY_MAX_LENGTH,
+        )
+    except ValueError as e:
+        return Response(
+            str(e),
+            status.HTTP_400_BAD_REQUEST,
+            media_type='text/plain',
+        )
+
+    changeset_id = await ChangesetService.create({
+        'comment': comment.strip(),
+        'created_by': 'OpenStreetMap-NG direct tag edit',
+    })
+    updated: ElementInit = {
+        'changeset_id': changeset_id,
+        'typed_id': typed_id,
+        'version': element['version'] + 1,
+        'visible': True,
+        'tags': new_tags or None,
+        'point': element['point'],
+        'members': element['members'],
+        'members_roles': element['members_roles'],
+    }
+    await OptimisticDiff.run([updated])
+    await ChangesetService.close(changeset_id)
+    return RedirectResponse(f'/{type}/{id}', status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.put('/{type:element_type}/{id:int}')
