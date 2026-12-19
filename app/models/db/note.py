@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 class Note(TypedDict):
     id: NoteId
     point: Point
+    tags: dict[str, str]
     created_at: datetime
     updated_at: datetime
     closed_at: datetime | None

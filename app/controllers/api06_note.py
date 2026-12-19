@@ -18,6 +18,7 @@ from app.format import Format06, FormatRSS06
 from app.lib.auth.context import api_user
 from app.lib.geo.parse import parse_bbox
 from app.lib.render import format_style
+from app.lib.text.note_hashtags import extract_hashtags, extract_note_tags
 from app.lib.text.translation import t
 from app.models.db.note import Note
 from app.models.db.note_comment import NoteComment, note_comments_resolve_rich_text
@@ -43,7 +44,8 @@ async def create_note1(
     lat: Annotated[Latitude, Query()],
     text: Annotated[str, Query(min_length=1)],
 ):
-    note_id = await NoteService.create(lon, lat, text)
+    cleaned_text, extracted_tags = extract_note_tags(text)
+    note_id = await NoteService.create(lon, lat, cleaned_text, tags=extracted_tags)
     notes = await NoteQuery.find(note_ids=[note_id], limit=1)
     await _resolve_comments_full(notes)
     return Format06.encode_note(notes[0])
@@ -57,7 +59,10 @@ class _CreateNote(BaseModel):
 
 @router.post('/notes.json')
 async def create_note2(body: _CreateNote):
-    note_id = await NoteService.create(body.lon, body.lat, body.text)
+    cleaned_text, extracted_tags = extract_note_tags(body.text)
+    note_id = await NoteService.create(
+        body.lon, body.lat, cleaned_text, tags=extracted_tags
+    )
     notes = await NoteQuery.find(note_ids=[note_id], limit=1)
     await _resolve_comments_full(notes)
     return Format06.encode_note(notes[0])
@@ -72,7 +77,10 @@ async def create_note_comment(
     text: Annotated[str, Query(min_length=1)],
     _: Annotated[User, api_user('write_notes')],
 ):
-    await NoteService.comment(note_id, text, 'commented')
+    cleaned_text, hashtags = extract_hashtags(text)
+    await NoteService.comment(
+        note_id, cleaned_text, 'commented', extracted_hashtags=hashtags
+    )
     notes = await NoteQuery.find(note_ids=[note_id], limit=1)
     await _resolve_comments_full(notes)
     return Format06.encode_note(notes[0])
@@ -114,7 +122,10 @@ async def close_note(
     note_id: NoteId,
     text: Annotated[str, Query()] = '',
 ):
-    await NoteService.comment(note_id, text, 'closed')
+    cleaned_text, hashtags = extract_hashtags(text)
+    await NoteService.comment(
+        note_id, cleaned_text, 'closed', extracted_hashtags=hashtags
+    )
     notes = await NoteQuery.find(note_ids=[note_id], limit=1)
     await _resolve_comments_full(notes)
     return Format06.encode_note(notes[0])
@@ -129,7 +140,10 @@ async def reopen_note(
     note_id: NoteId,
     text: Annotated[str, Query()] = '',
 ):
-    await NoteService.comment(note_id, text, 'reopened')
+    cleaned_text, hashtags = extract_hashtags(text)
+    await NoteService.comment(
+        note_id, cleaned_text, 'reopened', extracted_hashtags=hashtags
+    )
     notes = await NoteQuery.find(note_ids=[note_id], limit=1)
     await _resolve_comments_full(notes)
     return Format06.encode_note(notes[0])
@@ -144,7 +158,10 @@ async def hide_note(
     note_id: NoteId,
     text: Annotated[str, Query()] = '',
 ):
-    await NoteService.comment(note_id, text, 'hidden')
+    cleaned_text, hashtags = extract_hashtags(text)
+    await NoteService.comment(
+        note_id, cleaned_text, 'hidden', extracted_hashtags=hashtags
+    )
     notes = await NoteQuery.find(note_ids=[note_id], limit=1)
     await _resolve_comments_full(notes)
     return Format06.encode_note(notes[0])
