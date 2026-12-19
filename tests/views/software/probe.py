@@ -7,6 +7,7 @@ import unittest
 from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest.mock import patch
 
 import yaml
 from fastapi import FastAPI
@@ -115,6 +116,27 @@ class DirectoryTests(unittest.TestCase):
                 assert page.projects == expected
                 if not expected:
                     assert 'No projects match these filters.' in text
+
+    def test_license_and_maintenance_match_independently_and_together(self):
+        directory = importlib.import_module('app.lib.software_directory')
+        # Vary only test data: the published catalog is entirely open and active.
+        editor, desktop, mobile, mapping = directory.SOFTWARE
+        catalog = (
+            editor,
+            desktop._replace(maintenance='inactive'),
+            mobile._replace(license_type='proprietary'),
+            mapping._replace(license_type='proprietary', maintenance='inactive'),
+        )
+        with patch.object(directory, 'SOFTWARE', catalog):
+            for query, expected in (
+                ('?license=proprietary', ['organicmaps', 'qgis']),
+                ('?maintenance=inactive', ['josm', 'qgis']),
+                ('?license=proprietary&maintenance=inactive', ['qgis']),
+                ('?license=open&maintenance=active', ['id']),
+            ):
+                with self.subTest(query=query):
+                    page, _ = self.page(query)
+                    assert page.projects == expected
 
     def test_invalid_filters_rejected_as_validation_errors(self):
         for field in ('category', 'platform', 'license', 'maintenance'):
