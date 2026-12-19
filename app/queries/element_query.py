@@ -1,6 +1,6 @@
 from asyncio import TaskGroup
 from string.templatelib import Template
-from typing import Literal, assert_never
+from typing import Literal, TypedDict, assert_never
 
 from psycopg import AsyncConnection, IsolationLevel
 from shapely.geometry.base import BaseGeometry
@@ -17,6 +17,10 @@ from app.db import (
     t_order,
 )
 from app.exceptions.context import raise_for
+from app.lib.standard.pagination import (
+    StandardPaginationRequestLike,
+    sp_paginate_query,
+)
 from app.models.db.element import Element
 from app.models.element import (
     TYPED_ELEMENT_ID_NODE_MAX,
@@ -29,6 +33,15 @@ from app.models.element import (
 from app.models.proto.shared_types import ElementType
 from app.models.types import ChangesetId, SequenceId
 from speedup import element_id
+
+
+class _TagEdit(TypedDict):
+    sequence_id: SequenceId
+    typed_id: TypedElementId
+    version: int
+    visible: bool
+    tags: dict[str, str] | None
+    tags_old: dict[str, str] | None
 
 
 class ElementQuery:
@@ -492,6 +505,32 @@ class ElementQuery:
         for member, parent in rows:
             result[member].add(parent)
         return result
+
+    @staticmethod
+    async def paginate_changeset_tags(
+        changeset_id: ChangesetId, sp_state: StandardPaginationRequestLike
+    ):
+        """Page edits in upload order, including repeated edits to one element."""
+        # Look up the exact predecessor, even across changeset or page boundaries.
+        # An existing untagged version yields an empty hstore, a missing row NULL.
+        return await sp_paginate_query(
+            _TagEdit,
+            sp_state,
+            select=t"""
+                e.sequence_id, e.typed_id, e.version, e.visible, e.tags,
+                (
+                    SELECT COALESCE(prev.tags, ''::hstore)
+                    FROM element prev
+                    WHERE prev.typed_id = e.typed_id AND prev.version = e.version - 1
+                ) AS tags_old
+            """,
+            from_=t'element e',
+            where=t'e.changeset_id = {changeset_id}',
+            cursor_key='sequence_id',
+            id_key='sequence_id',
+            page_size=20,
+            order_dir='asc',
+        )
 
     @staticmethod
     async def find_by_changeset(

@@ -14,6 +14,10 @@ service Service {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 
+  rpc GetTagDiff(GetTagDiffRequest) returns (GetTagDiffResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
   rpc GetComments(GetCommentsRequest) returns (GetCommentsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
@@ -62,6 +66,25 @@ message GetRequest {
 
 message GetResponse {
   Data changeset = 1 [(buf.validate.field).required = true];
+}
+
+message GetTagDiffRequest {
+  StandardPaginationRequest state = 1;
+  uint64 id = 2 [(buf.validate.field).uint64.gt = 0];
+}
+
+message GetTagDiffResponse {
+  message Edit {
+    ElementVersionRef ref = 1 [(buf.validate.field).required = true];
+    bool visible = 2;
+    bool previous_unavailable = 3;
+    // Only changed keys. Both maps are empty if the predecessor is missing.
+    map<string, string> tags_old = 4;
+    map<string, string> tags = 5;
+  }
+
+  StandardPaginationState state = 1 [(buf.validate.field).required = true];
+  repeated Edit edits = 2;
 }
 
 message GetCommentsRequest {

@@ -42,7 +42,10 @@ from app.models.proto.changeset_pb2 import (
     GetMapResponse,
     GetRequest,
     GetResponse,
+    GetTagDiffRequest,
+    GetTagDiffResponse,
 )
+from app.models.proto.shared_pb2 import ElementVersionRef
 from app.models.types import ChangesetId
 from app.queries.changeset_query import (
     ChangesetBoundsQuery,
@@ -55,6 +58,7 @@ from app.queries.user_query import UserQuery
 from app.queries.user_subscription_query import UserSubscriptionQuery
 from app.services.changeset_service import ChangesetCommentService
 from app.validators.unicode import normalize_display_name
+from speedup import split_typed_element_id
 
 
 class _Service(Service):
@@ -143,6 +147,35 @@ class _Service(Service):
     async def get(self, request: GetRequest, ctx: RequestContext):
         id = ChangesetId(request.id)
         return GetResponse(changeset=await _build_data(id))
+
+    @override
+    async def get_tag_diff(self, request: GetTagDiffRequest, ctx: RequestContext):
+        id = ChangesetId(request.id)
+        if await ChangesetQuery.find_by_id(id) is None:
+            raise_for.changeset_not_found(id)
+
+        rows, state = await ElementQuery.paginate_changeset_tags(id, request.state)
+        page = GetTagDiffResponse(state=state)
+        for row in rows:
+            type, element_id = split_typed_element_id(row['typed_id'])
+            version = row['version']
+            edit = page.edits.add(
+                ref=ElementVersionRef(type=type, id=element_id, version=version),
+                visible=row['visible'],
+            )
+            if version > 1 and row['tags_old'] is None:
+                edit.previous_unavailable = True
+                continue
+
+            old = row['tags_old'] or {}
+            new = row['tags'] or {}
+            for key, value in old.items():
+                if new.get(key) != value:
+                    edit.tags_old[key] = value
+            for key, value in new.items():
+                if old.get(key) != value:
+                    edit.tags[key] = value
+        return page
 
     @override
     async def get_comments(self, request: GetCommentsRequest, ctx: RequestContext):

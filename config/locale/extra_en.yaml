@@ -39,6 +39,18 @@ map:
       title: Routing engine
 changeset:
   open: Open
+  tag_diff:
+    open: Show tag changes
+    close: Hide tag changes
+    explanation: Each edit compares the element’s tags with the preceding version, in edit order.
+    hide_unchanged: Hide edits with unchanged tags on this page
+    navigation: Tag changes by edit
+    created: Created
+    deleted: Deleted
+    unavailable: Previous version unavailable
+    unchanged: No tag changes
+    empty: No edits in this changeset.
+    no_matches: No tag changes on this page.
   this_changeset_is_state: This changeset is {{state}}
   count_one: "changeset"
   count_other: "changesets"
