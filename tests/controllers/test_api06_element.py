@@ -649,7 +649,7 @@ async def test_direct_tag_edit_form_post(client: AsyncClient):
     # Verify updated tags on latest version
     r = await client.get(f'/api/0.6/node/{node_id}')
     assert r.is_success, r.text
-    node = XMLToDict.parse(r.content)['osm']['node']
+    node: dict = next(v for k, v in XMLToDict.parse(r.content)['osm'] if k == 'node')
     assert_model(node, {'@id': node_id, '@version': 2})
-    tags = {t['@k']: t['@v'] for t in node['tag']}
+    tags = Format06.decode_tags_and_validate(node['tag'])
     assert tags == {'amenity': 'cafe', 'name': 'Roastery'}
