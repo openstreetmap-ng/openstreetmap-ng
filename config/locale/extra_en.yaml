@@ -49,6 +49,22 @@ changesets_history:
 element:
   tags_diff_mode: Tags diff mode
   highlight_changed_tags_between_versions: Highlight changed tags between versions
+  history:
+    view: History view
+    full: Full history
+    summary: "Summarize the latest {{count}} versions"
+    moves_only: Only show edits that moved this node
+    members_only: Only show member or role changes
+    no_matches: No matching edits in these versions.
+    previous_unavailable: Previous version unavailable
+    created: Created
+    deleted: Deleted
+    restored: Restored
+    tags: Tags changed
+    location: Node moved
+    members: Member list changed
+    roles: Role list changed
+    unchanged: No data changes
 note:
   title: Note
   count_one: "note"

@@ -17,6 +17,10 @@ service Service {
   rpc GetHistory(GetHistoryRequest) returns (GetHistoryResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+
+  rpc GetHistorySummary(GetHistorySummaryRequest) returns (GetHistorySummaryResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
 }
 
 message GetMapRequest {
@@ -50,6 +54,36 @@ message GetHistoryRequest {
 message GetHistoryResponse {
   StandardPaginationState state = 1 [(buf.validate.field).required = true];
   repeated Data elements = 2;
+}
+
+message GetHistorySummaryRequest {
+  ElementRef element = 1 [(buf.validate.field).required = true];
+  uint32 limit = 2 [(buf.validate.field).uint32 = {
+    gte: 1
+    lte: 50
+  }];
+}
+
+message GetHistorySummaryResponse {
+  enum Change {
+    unknown = 0;
+    created = 1;
+    deleted = 2;
+    restored = 3;
+    tags = 4;
+    location = 5;
+    members = 6;
+    roles = 7;
+  }
+
+  message Revision {
+    ElementVersionRef ref = 1 [(buf.validate.field).required = true];
+    uint64 changeset_id = 2;
+    uint64 created_at = 3;
+    repeated Change changes = 4;
+  }
+
+  repeated Revision revisions = 1;
 }
 
 message Data {

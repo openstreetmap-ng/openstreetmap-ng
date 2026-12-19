@@ -2,7 +2,6 @@ from asyncio import TaskGroup
 from typing import override
 
 from connectrpc.request import RequestContext
-from psycopg.sql import SQL, Identifier
 from shapely import get_coordinates
 
 from app.config import (
@@ -15,10 +14,11 @@ from app.format import FormatRender
 from app.format.element_list import FormatElementList
 from app.lib.geo.parse import parse_bbox
 from app.lib.render.rich_text import process_rich_text_plain
-from app.lib.standard.pagination import sp_num_pages, sp_paginate_query
+from app.lib.standard.pagination import sp_num_pages, sp_paginate_table
 from app.lib.text.feature_icon import features_icons
 from app.lib.text.feature_name import features_names
 from app.lib.text.translation import t
+from app.lib.time.date_utils import datetime_unix
 from app.models.db.changeset import Changeset
 from app.models.db.element import Element
 from app.models.db.user import user_proto
@@ -31,6 +31,8 @@ from app.models.proto.element_pb2 import (
     Data,
     GetHistoryRequest,
     GetHistoryResponse,
+    GetHistorySummaryRequest,
+    GetHistorySummaryResponse,
     GetMapRequest,
     GetMapResponse,
     GetRequest,
@@ -117,17 +119,14 @@ class _Service(Service):
         id = ElementId(request.element.id)
         tid = typed_element_id(element_type, id)
 
-        elements, state = await sp_paginate_query(
+        elements, state = await sp_paginate_table(
             Element,
             request.state,
-            select=SQL('*'),
-            from_=Identifier('element'),
+            table='element',
             where=t'typed_id = {tid}',
-            cursor_key='sequence_id',
-            id_key='version',
+            cursor_column='sequence_id',
+            id_column='version',
             page_size=ELEMENT_HISTORY_PAGE_SIZE,
-            cursor_kind='id',
-            order_dir='desc',
         )
 
         if state.snapshot_max_id == 0:
@@ -203,6 +202,45 @@ class _Service(Service):
         response.state.CopyFrom(state)
         for element_data in elements_data:
             response.elements.add().CopyFrom(element_data)
+        return response
+
+    @override
+    async def get_history_summary(
+        self, request: GetHistorySummaryRequest, ctx: RequestContext
+    ):
+        ref = request.element
+        tid = typed_element_id(ElementType.Name(ref.type), ElementId(ref.id))
+        rows = await ElementQuery.get_history_summary(tid, limit=request.limit)
+        if not rows:
+            raise_for.element_not_found(tid)
+
+        response = GetHistorySummaryResponse()
+        change = GetHistorySummaryResponse.Change
+        for row in rows:
+            version = row['version']
+            entry = response.revisions.add(
+                ref=ElementVersionRef(type=ref.type, id=ref.id, version=version),
+                changeset_id=row['changeset_id'],
+                created_at=datetime_unix(row['created_at']),
+            )
+            if version == 1:
+                entry.changes.append(change.created)
+            elif row['previous_version'] != version - 1:
+                entry.changes.append(change.unknown)
+            elif not row['visible']:
+                entry.changes.append(change.deleted)
+            elif not row['previous_visible']:
+                entry.changes.append(change.restored)
+            else:
+                if row['tags_changed']:
+                    entry.changes.append(change.tags)
+                if row['location_changed']:
+                    entry.changes.append(change.location)
+                if row['members_changed']:
+                    entry.changes.append(change.members)
+                if row['roles_changed']:
+                    entry.changes.append(change.roles)
+
         return response
 
 

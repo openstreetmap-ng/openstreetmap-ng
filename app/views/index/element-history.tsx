@@ -1,7 +1,8 @@
 import { BTooltip } from "@components/bootstrap-wrappers"
+import { Time } from "@components/datetime-inputs"
 import { PageOrder, StandardPagination } from "@components/standard-pagination"
 import { Tags } from "@components/tags"
-import { SidebarHeader } from "@index/_action-sidebar"
+import { SidebarHeader, SidebarResourceBody, useSidebar } from "@index/_action-sidebar"
 import {
   ElementIdParam,
   ElementLocation,
@@ -14,8 +15,12 @@ import {
 import { defineRoute } from "@index/router"
 import { focusObjects } from "@map/layers/focus-layer"
 import { convertRenderElementsData } from "@map/render-objects"
-import type { ReadonlySignal } from "@preact/signals"
-import { type DataValid, Service } from "@proto/element_pb"
+import { type ReadonlySignal, useComputed, useSignal } from "@preact/signals"
+import {
+  type DataValid,
+  GetHistorySummaryResponse_Change as Change,
+  Service,
+} from "@proto/element_pb"
 import { ElementType } from "@proto/shared_pb"
 import { setPageTitle } from "@runtime/title"
 import { tagsDiffStorage } from "@utils/local-storage"
@@ -74,6 +79,103 @@ const ElementHistoryEntry = ({ map, data }: { map: MaplibreMap; data: DataValid 
   )
 }
 
+const CHANGE_LABELS = {
+  [Change.unknown]: t("element.history.previous_unavailable"),
+  [Change.created]: t("element.history.created"),
+  [Change.deleted]: t("element.history.deleted"),
+  [Change.restored]: t("element.history.restored"),
+  [Change.tags]: t("element.history.tags"),
+  [Change.location]: t("element.history.location"),
+  [Change.members]: t("element.history.members"),
+  [Change.roles]: t("element.history.roles"),
+}
+
+const HistorySummary = ({
+  type,
+  id,
+  limit,
+}: {
+  type: ReadonlySignal<ElementTypeSlug>
+  id: ReadonlySignal<bigint>
+  limit: ReadonlySignal<number>
+}) => {
+  const { resource } = useSidebar(
+    useComputed(() =>
+      !limit.value
+        ? null
+        : {
+            element: { type: ElementType[type.value], id: id.value },
+            limit: limit.value,
+          },
+    ),
+    Service.method.getHistorySummary,
+  )
+  const structureOnly = useSignal(false)
+
+  return (
+    <div class="section position-relative">
+      <label class="form-check">
+        <input
+          type="checkbox"
+          class="form-check-input"
+          checked={structureOnly.value}
+          onChange={(e) => (structureOnly.value = e.currentTarget.checked)}
+        />
+        {type.value === "node"
+          ? t("element.history.moves_only")
+          : t("element.history.members_only")}
+      </label>
+      <SidebarResourceBody
+        resource={resource}
+        notFound={() => <p>{t("browse.not_found.title")}</p>}
+      >
+        {({ revisions }) => {
+          const visible = structureOnly.value
+            ? revisions.filter(({ changes }) =>
+                changes.some(
+                  (change) =>
+                    change === Change.location ||
+                    change === Change.members ||
+                    change === Change.roles,
+                ),
+              )
+            : revisions
+          if (!visible.length)
+            return <p class="my-2">{t("element.history.no_matches")}</p>
+          return (
+            <ol class="list-unstyled mb-0">
+              {visible.map(({ ref, changes, createdAt, changesetId }) => (
+                <li
+                  key={ref.version}
+                  class="border-top py-2"
+                >
+                  <a
+                    class="fw-semibold me-2"
+                    href={`/${getElementTypeSlug(ref.type)}/${ref.id}/history/${ref.version}`}
+                  >
+                    {t("browse.version")} {ref.version}
+                  </a>
+                  {changes.length
+                    ? changes.map((change) => CHANGE_LABELS[change]).join(", ")
+                    : t("element.history.unchanged")}
+                  <div class="small text-body-secondary">
+                    <Time
+                      unix={createdAt}
+                      dateStyle="medium"
+                    />{" "}
+                    {t("browse.in_changeset")}{" "}
+                    <a href={`/changeset/${changesetId}`}>#{changesetId}</a>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )
+        }}
+      </SidebarResourceBody>
+    </div>
+  )
+}
+
 const ElementHistorySidebar = ({
   map,
   type,
@@ -84,6 +186,7 @@ const ElementHistorySidebar = ({
   id: ReadonlySignal<bigint>
 }) => {
   const title = getPageTitle(type.value, id.toString())
+  const limit = useSignal(0)
 
   setPageTitle(title)
 
@@ -95,55 +198,84 @@ const ElementHistorySidebar = ({
       <div class="section pb-1">
         <SidebarHeader class="mb-1">
           <h2 class="sidebar-title">{title}</h2>
-          <div class="form-check ms-1">
-            <label class="form-check-label">
-              <input
-                class="form-check-input"
-                type="checkbox"
-                autoComplete="off"
-                checked={tagsDiffStorage.value}
-                onChange={(e) => {
-                  const checked = e.currentTarget.checked
-                  tagsDiffStorage.value = checked
-                }}
-              />
-              {t("element.tags_diff_mode")}
-              <BTooltip title={t("element.highlight_changed_tags_between_versions")}>
-                <i class="bi bi-question-circle ms-1-5" />
-              </BTooltip>
-            </label>
-          </div>
+          <select
+            class="form-select form-select-sm my-2"
+            aria-label={t("element.history.view")}
+            value={limit.value}
+            onChange={(e) => {
+              focusObjects(map)
+              limit.value = Number(e.currentTarget.value)
+            }}
+          >
+            <option value={0}>{t("element.history.full")}</option>
+            {[10, 25, 50].map((count) => (
+              <option
+                key={count}
+                value={count}
+              >
+                {t("element.history.summary", { count })}
+              </option>
+            ))}
+          </select>
+          {limit.value === 0 && (
+            <div class="form-check ms-1">
+              <label class="form-check-label">
+                <input
+                  class="form-check-input"
+                  type="checkbox"
+                  autoComplete="off"
+                  checked={tagsDiffStorage.value}
+                  onChange={(e) => {
+                    const checked = e.currentTarget.checked
+                    tagsDiffStorage.value = checked
+                  }}
+                />
+                {t("element.tags_diff_mode")}
+                <BTooltip title={t("element.highlight_changed_tags_between_versions")}>
+                  <i class="bi bi-question-circle ms-1-5" />
+                </BTooltip>
+              </label>
+            </div>
+          )}
         </SidebarHeader>
       </div>
 
-      <StandardPagination
-        method={Service.method.getHistory}
-        request={{
-          element: { type: ElementType[type.value], id: id.value },
-          tagsDiff: tagsDiffStorage.value,
-        }}
-        urlKey="page"
-        ariaLabel={t("alt.elements_page_navigation")}
-        pageOrder={PageOrder.desc_range}
-        onLoad={() => focusObjects(map)}
-        small
-        navClassBottom="mb-0"
-        spinnerClass="pt-4"
-      >
-        {(resp) => (
-          <div class="section p-0">
-            <div>
-              {resp.elements.map((entry) => (
-                <ElementHistoryEntry
-                  key={entry.ref.version}
-                  map={map}
-                  data={entry}
-                />
-              ))}
+      {limit.value ? (
+        <HistorySummary
+          type={type}
+          id={id}
+          limit={limit}
+        />
+      ) : (
+        <StandardPagination
+          method={Service.method.getHistory}
+          request={{
+            element: { type: ElementType[type.value], id: id.value },
+            tagsDiff: tagsDiffStorage.value,
+          }}
+          urlKey="page"
+          ariaLabel={t("alt.elements_page_navigation")}
+          pageOrder={PageOrder.desc_range}
+          onLoad={() => focusObjects(map)}
+          small
+          navClassBottom="mb-0"
+          spinnerClass="pt-4"
+        >
+          {(resp) => (
+            <div class="section p-0">
+              <div>
+                {resp.elements.map((entry) => (
+                  <ElementHistoryEntry
+                    key={entry.ref.version}
+                    map={map}
+                    data={entry}
+                  />
+                ))}
+              </div>
             </div>
-          </div>
-        )}
-      </StandardPagination>
+          )}
+        </StandardPagination>
+      )}
     </div>
   )
 }
