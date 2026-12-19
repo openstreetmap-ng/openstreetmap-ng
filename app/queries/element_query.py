@@ -1,6 +1,7 @@
 from asyncio import TaskGroup
+from datetime import datetime
 from string.templatelib import Template
-from typing import Literal, assert_never
+from typing import Literal, TypedDict, assert_never
 
 from psycopg import AsyncConnection, IsolationLevel
 from shapely.geometry.base import BaseGeometry
@@ -29,6 +30,19 @@ from app.models.element import (
 from app.models.proto.shared_types import ElementType
 from app.models.types import ChangesetId, SequenceId
 from speedup import element_id
+
+
+class _Revision(TypedDict):
+    version: int
+    changeset_id: ChangesetId
+    created_at: datetime
+    visible: bool
+    previous_version: int | None
+    previous_visible: bool | None
+    tags_changed: bool
+    location_changed: bool
+    members_changed: bool
+    roles_changed: bool
 
 
 class ElementQuery:
@@ -184,6 +198,34 @@ class ElementQuery:
                 WHERE {where:q}
                 ORDER BY typed_id DESC, {order_by:q} DESC
             """)
+        )
+
+    @staticmethod
+    async def get_history_summary(typed_id: TypedElementId, *, limit: int):
+        """Compare each version with its predecessor without fetching member arrays."""
+        # Include one extra row so the oldest displayed edit still has a baseline.
+        return await db_fetchall(
+            _Revision,
+            t"""
+                SELECT
+                    version, changeset_id, created_at, visible,
+                    LEAD(version) OVER history AS previous_version,
+                    LEAD(visible) OVER history AS previous_visible,
+                    tags IS DISTINCT FROM LEAD(tags) OVER history AS tags_changed,
+                    point IS DISTINCT FROM LEAD(point) OVER history AS location_changed,
+                    members IS DISTINCT FROM LEAD(members) OVER history AS members_changed,
+                    members_roles IS DISTINCT FROM LEAD(members_roles) OVER history AS roles_changed
+                FROM (
+                    SELECT version, changeset_id, created_at, visible, tags, point, members, members_roles
+                    FROM element
+                    WHERE typed_id = {typed_id}
+                    ORDER BY version DESC
+                    LIMIT {limit + 1}
+                ) AS recent
+                WINDOW history AS (ORDER BY version DESC)
+                ORDER BY version DESC
+            """,
+            limit=limit,
         )
 
     @staticmethod
