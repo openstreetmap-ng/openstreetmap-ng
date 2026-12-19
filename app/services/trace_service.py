@@ -23,6 +23,7 @@ from app.models.db.trace import (
 from app.models.proto.trace_types import Visibility
 from app.models.types import StorageKey, TraceId
 from app.queries.trace_query import TraceQuery
+from app.services.gps_tile_service import GpsTileService
 
 
 class TraceService:
@@ -111,12 +112,16 @@ class TraceService:
                         'visibility': trace_init['visibility'],
                     },
                 )
-                return trace_id
 
         except Exception:
             # Clean up trace file on error
             await TRACE_STORAGE.delete(trace_init['file_id'])
             raise
+
+        GpsTileService.index_trace(
+            trace_id, trace_init['visibility'], trace_init['segments']
+        )
+        return trace_id
 
     @staticmethod
     async def update(
@@ -164,6 +169,11 @@ class TraceService:
             if len(audit_extra) > 1:
                 await audit('update_trace', conn, extra=audit_extra)
 
+        if trace['visibility'] != visibility:
+            GpsTileService.update_trace_visibility(
+                trace_id, trace['visibility'], visibility, trace['segments']
+            )
+
     @staticmethod
     async def delete(trace_id: TraceId):
         """Delete a trace."""
@@ -189,5 +199,6 @@ class TraceService:
 
             await audit('delete_trace', conn, extra={'id': trace_id})
 
-        # After successful delete, also remove the file
+        # After successful delete, also remove the file and tile coverage
+        GpsTileService.remove_trace(trace_id)
         await TRACE_STORAGE.delete(file_id)
