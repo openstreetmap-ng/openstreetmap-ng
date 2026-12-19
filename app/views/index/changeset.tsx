@@ -5,7 +5,12 @@ import { PageOrder, StandardPagination } from "@components/standard-pagination"
 import { Tags } from "@components/tags"
 import { UserLink } from "@components/user-link"
 import { SidebarContent, SidebarHeader, useSidebar } from "@index/_action-sidebar"
-import { ElementsListRow, ElementsSection, getElementTypeLabel } from "@index/element"
+import {
+  ElementsListRow,
+  ElementsSection,
+  getElementTypeLabel,
+  getElementTypeSlug,
+} from "@index/element"
 import { defineRoute } from "@index/router"
 import { makeBoundsMinimumSize } from "@map/bounds"
 import { type FocusLayerPaint, focusObjects } from "@map/layers/focus-layer"
@@ -22,6 +27,7 @@ import {
   type Data_Element as Element,
   type GetCommentsResponse_CommentValid,
   type GetCommentsResponseValid,
+  type GetTagDiffResponse_EditValid,
   Service,
 } from "@proto/changeset_pb"
 import { ElementType } from "@proto/shared_pb"
@@ -306,6 +312,108 @@ const ChangesetElementRow = ({
   )
 }
 
+const hasTagChanges = (edit: GetTagDiffResponse_EditValid) =>
+  Object.keys(edit.tags).length > 0 || Object.keys(edit.tagsOld).length > 0
+
+const TagDiffRow = ({ edit }: { edit: GetTagDiffResponse_EditValid }) => {
+  const { type, id, version } = edit.ref
+  const href = `/${getElementTypeSlug(type)}/${id}/history/`
+  return (
+    <li class="border-top py-2">
+      <div class="d-flex flex-wrap align-items-baseline gap-1 mb-1">
+        <strong>
+          {getElementTypeLabel(type)} #{id}
+        </strong>
+        {version > 1n && !edit.previousUnavailable && (
+          <>
+            <a href={href + (version - 1n)}>v{version - 1n}</a>
+            <span aria-hidden="true">→</span>
+          </>
+        )}
+        <a href={href + version}>v{version}</a>
+        {!edit.visible ? (
+          <span class="text-danger">{t("changeset.tag_diff.deleted")}</span>
+        ) : version === 1n ? (
+          <span class="text-success">{t("changeset.tag_diff.created")}</span>
+        ) : null}
+      </div>
+      {edit.previousUnavailable ? (
+        <span class="text-muted">{t("changeset.tag_diff.unavailable")}</span>
+      ) : hasTagChanges(edit) ? (
+        <Tags
+          tags={edit.tags}
+          tagsOld={edit.tagsOld}
+          diff
+        />
+      ) : (
+        <span class="text-muted">{t("changeset.tag_diff.unchanged")}</span>
+      )}
+    </li>
+  )
+}
+
+const ChangesetTagDiff = ({ id }: { id: bigint }) => {
+  const open = useSignal(false)
+  const hideUnchanged = useSignal(false)
+  return (
+    <div class="my-3">
+      <button
+        class="btn btn-outline-secondary btn-sm"
+        type="button"
+        aria-expanded={open.value}
+        onClick={() => (open.value = !open.value)}
+      >
+        <i
+          class="bi bi-file-diff me-1"
+          aria-hidden="true"
+        />
+        {open.value ? t("changeset.tag_diff.close") : t("changeset.tag_diff.open")}
+      </button>
+      {open.value && (
+        <div class="position-relative mt-2">
+          <p class="small text-muted mb-2">{t("changeset.tag_diff.explanation")}</p>
+          <label class="form-check mb-2">
+            <input
+              type="checkbox"
+              class="form-check-input"
+              checked={hideUnchanged.value}
+              onChange={(e) => (hideUnchanged.value = e.currentTarget.checked)}
+            />
+            {t("changeset.tag_diff.hide_unchanged")}
+          </label>
+          <StandardPagination
+            method={Service.method.getTagDiff}
+            request={{ id }}
+            ariaLabel={t("changeset.tag_diff.navigation")}
+            pageOrder={PageOrder.asc}
+            small
+          >
+            {({ edits }) => {
+              if (!edits.length) return <p>{t("changeset.tag_diff.empty")}</p>
+              const visible = hideUnchanged.value
+                ? edits.filter(
+                    (edit) => edit.previousUnavailable || hasTagChanges(edit),
+                  )
+                : edits
+              if (!visible.length) return <p>{t("changeset.tag_diff.no_matches")}</p>
+              return (
+                <ol class="list-unstyled">
+                  {visible.map((edit) => (
+                    <TagDiffRow
+                      key={`${edit.ref.type}-${edit.ref.id}-${edit.ref.version}`}
+                      edit={edit}
+                    />
+                  ))}
+                </ol>
+              )
+            }}
+          </StandardPagination>
+        </div>
+      )}
+    </div>
+  )
+}
+
 const ChangesetSidebar = ({
   map,
   id,
@@ -396,7 +504,10 @@ const ChangesetSidebar = ({
               </div>
             )}
 
-            <div class="mb-4" />
+            <ChangesetTagDiff
+              key={d.id.toString()}
+              id={d.id}
+            />
 
             {/* Discussion section */}
             <div class="row g-1 mb-1">

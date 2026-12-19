@@ -1,6 +1,6 @@
 from asyncio import TaskGroup
 from datetime import date, datetime, time, timedelta
-from typing import override
+from typing import TypedDict, override
 
 from connectrpc.request import RequestContext
 from shapely import Point, measurement, set_srid
@@ -20,6 +20,7 @@ from app.lib.render.rich_text import process_rich_text_plain
 from app.lib.standard.feedback import StandardFeedback
 from app.lib.standard.pagination import (
     StandardPaginationRequestLike,
+    sp_paginate_query,
     sp_paginate_table,
 )
 from app.lib.text.translation import t
@@ -28,6 +29,7 @@ from app.models.db.changeset_comment import (
     changeset_comments_resolve_rich_text,
 )
 from app.models.db.user import user_proto
+from app.models.element import TypedElementId
 from app.models.proto.changeset_connect import (
     Service,
     ServiceASGIApplication,
@@ -42,8 +44,11 @@ from app.models.proto.changeset_pb2 import (
     GetMapResponse,
     GetRequest,
     GetResponse,
+    GetTagDiffRequest,
+    GetTagDiffResponse,
 )
-from app.models.types import ChangesetId
+from app.models.proto.shared_pb2 import ElementVersionRef
+from app.models.types import ChangesetId, SequenceId
 from app.queries.changeset_query import (
     ChangesetBoundsQuery,
     ChangesetCommentQuery,
@@ -55,6 +60,16 @@ from app.queries.user_query import UserQuery
 from app.queries.user_subscription_query import UserSubscriptionQuery
 from app.services.changeset_service import ChangesetCommentService
 from app.validators.unicode import normalize_display_name
+from speedup import split_typed_element_id
+
+
+class _TagEdit(TypedDict):
+    sequence_id: SequenceId
+    typed_id: TypedElementId
+    version: int
+    visible: bool
+    tags: dict[str, str] | None
+    tags_old: dict[str, str] | None
 
 
 class _Service(Service):
@@ -143,6 +158,54 @@ class _Service(Service):
     async def get(self, request: GetRequest, ctx: RequestContext):
         id = ChangesetId(request.id)
         return GetResponse(changeset=await _build_data(id))
+
+    @override
+    async def get_tag_diff(self, request: GetTagDiffRequest, ctx: RequestContext):
+        id = ChangesetId(request.id)
+        if await ChangesetQuery.find_by_id(id) is None:
+            raise_for.changeset_not_found(id)
+
+        # Look up the exact predecessor, even across changeset or page boundaries.
+        # An existing untagged version yields an empty hstore, a missing row NULL.
+        rows, state = await sp_paginate_query(
+            _TagEdit,
+            request.state,
+            select=t"""
+                e.sequence_id, e.typed_id, e.version, e.visible, e.tags,
+                (
+                    SELECT COALESCE(prev.tags, ''::hstore)
+                    FROM element prev
+                    WHERE prev.typed_id = e.typed_id AND prev.version = e.version - 1
+                ) AS tags_old
+            """,
+            from_=t'element e',
+            where=t'e.changeset_id = {id}',
+            cursor_key='sequence_id',
+            id_key='sequence_id',
+            page_size=20,
+            order_dir='asc',
+        )
+        page = GetTagDiffResponse(state=state)
+        for row in rows:
+            type, element_id = split_typed_element_id(row['typed_id'])
+            version = row['version']
+            edit = page.edits.add(
+                ref=ElementVersionRef(type=type, id=element_id, version=version),
+                visible=row['visible'],
+            )
+            if version > 1 and row['tags_old'] is None:
+                edit.previous_unavailable = True
+                continue
+
+            old = row['tags_old'] or {}
+            new = row['tags'] or {}
+            for key, value in old.items():
+                if new.get(key) != value:
+                    edit.tags_old[key] = value
+            for key, value in new.items():
+                if old.get(key) != value:
+                    edit.tags[key] = value
+        return page
 
     @override
     async def get_comments(self, request: GetCommentsRequest, ctx: RequestContext):
