@@ -18,11 +18,13 @@ a separate baseline worktree with dependencies installed.
 The browser bundles the actual production messages/index.tsx and batch helper,
 with real Preact signals/hooks, i18next translations, Bootstrap and icon fonts.
 It clicks the actual controls, including their stretched-link hit areas.
-RPC/protobuf, authentication/page mounting, URL routing, pagination data/loading,
+RPC/protobuf, authentication/page mounting, URL routing, pagination data,
 navbar badge storage, time/user links, and report controls are explicit test
 boundaries. Shared social positioning and button styling are a small CSS subset,
-not the complete application stylesheet. Pagination is a two-page fixture, not
-the real StandardPagination loader or a database integration test.
+not the complete application stylesheet. The real StandardPagination component
+loads two fixture pages through the RPC stub. Delaying a response verifies
+that confirmed reads and deletes survive an overlapping page load, while
+a later independent refresh can still show a newer unread state.
 
 The tests cover cross-page selection and clearing visible selections, exact
 selected-ID RPC dispatch, partial failures and retry, disabled controls while

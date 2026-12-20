@@ -30,17 +30,37 @@ const boundaries: Record<string, string> = {
   "@components/report": "export const ReportButton=()=>null;",
   "@components/user-link": "export const UserLink=()=>null;",
   "@proto/message_pb":
-    "export const IndexPageSchema={};export const Service={method:{get:'get',getPage:'page',delete:'delete',updateReadState:'state'}};",
-  "@utils/dom-helpers": "export const isUnmodifiedLeftClick=()=>true;",
+    "export const IndexPageSchema={};export const Service={method:{get:'get',getPage:{parent:{typeName:'Messages'},localName:'getPage'},delete:'delete',updateReadState:'state'}};",
+  "@utils/dom-helpers": "export const throwAbortError=()=>{throw new DOMException('aborted','AbortError')};export const isUnmodifiedLeftClick=()=>true;",
+  "@connectrpc/connect": "export const Code={Canceled:1},ConnectError={from:e=>e};",
   "@utils/path-codecs": "export const queryParam={positive:()=>0,positiveInt:()=>0};",
   "@utils/query-contract":
     "export const defineQueryContract=()=>({encode:()=>'?show=1'});",
   "@utils/query-signals": `import {signal} from '@preact/signals';const route=signal('inbox');const query=signal({});window.changeMailbox=v=>route.value=v;export const usePathSuffixQueryState=()=>({get value(){return route.value},query});`,
   "@utils/dispose-scope": `import {useSignalEffect} from '@preact/signals';export const useDisposeSignalEffect=fn=>useSignalEffect(()=>{const c=new AbortController();fn({signal:c.signal});return()=>c.abort()});`,
-  "@utils/rpc": `export const connectErrorToMessage=e=>e.message;export const rpcUnary=method=>async req=>{window.calls.push({method,id:String(req.id),read:req.read});if(window.delay)await new Promise(r=>setTimeout(r,window.delay));if(window.failId===String(req.id))throw Error('denied');if(method==='get')return {sender:{},recipients:[],isRecipient:true,wasUnread:false,subject:'Preview',bodyRich:''};return {updated:window.updated!==false}};`,
+  "@utils/rpc": `export const connectErrorToMessage=e=>e.message;export const rpcUnary=method=>async req=>{
+    if(method.localName==='getPage'){
+      const currentPage=req.state.requestedPage;
+      if(window.deferPage)await new Promise(resolve=>window.deliver=resolve);
+      return {
+        state:{currentPage,totalExtent:{case:'knownTotal',value:{numPages:2,numItems:4}}},
+        messages:[1,2].map(n=>{
+          const id=(currentPage-1)*2+n;
+          return {id:BigInt(id),unread:n===1,subject:'Message '+id,bodyPreview:'Preview',
+            createdAt:1,recipients:[{}],recipientsCount:1,sender:{}};
+        })
+      };
+    }
+    window.calls.push({method,id:String(req.id),read:req.read});if(window.delay)await new Promise(r=>setTimeout(r,window.delay));if(window.failId===String(req.id))throw Error('denied');if(method==='get')return {sender:{},recipients:[],isRecipient:true,wasUnread:false,subject:'Preview',bodyRich:''};return {updated:window.updated!==false}};`,
   "../navbar/navbar": "export const changeUnreadMessagesBadge=n=>window.badge+=n;",
   "@utils/proto-page": `import {render} from 'preact';import i18next from 'i18next';i18next.init({lng:'en',keySeparator:false,resources:{en:{translation:${JSON.stringify(translations)}}},initImmediate:false});window.calls=[];window.badge=0;export const mountProtoPage=(_,Page)=>render(<Page/>,document.querySelector('main'));`,
-  "@components/standard-pagination": `import {useSignal} from '@preact/signals';import {useEffect} from 'preact/hooks';export const StandardPagination=({children,onLoad,onLoadStart,request})=>{const page=useSignal(1);useEffect(()=>{onLoadStart?.();const deliver=()=>onLoad({messages:[1,2].map(n=>({id:BigInt((page.value-1)*2+n),unread:n===1,subject:'Message '+((page.value-1)*2+n),bodyPreview:'Preview',createdAt:1,recipients:[{}],recipientsCount:1,sender:{}}))});if(window.deferPage)window.deliver=deliver;else deliver()},[page.value,request.inbox]);return <><button onClick={()=>page.value=page.peek()===1?2:1}>Next page</button>{children()}</>};`,
+  "@bufbuild/protobuf": "export const create=(_,req)=>req;export const toBinary=JSON.stringify;",
+  "@utils/format": "export const encodeAscii=value=>value;",
+  "@utils/config": "export const STANDARD_PAGINATION_DISTANCE=2,STANDARD_PAGINATION_MAX_FULL_PAGES=7;",
+  "@utils/url-state": `import {signal} from '@preact/signals';
+    export const currentUrlSignal=signal(1);
+    export const readUrlQueryParam=()=>currentUrlSignal.peek();
+    export const updateUrlQueryParam=(_,codec,page)=>currentUrlSignal.value=page??1;`,
 }
 
 beforeAll(async () => {
@@ -49,6 +69,7 @@ beforeAll(async () => {
       process.env.MAILBOX_SOURCE ?? resolve(root, "app/views/messages/index.tsx"),
     ],
     target: "browser",
+    jsx: { importSource: "preact" },
     plugins: [
       {
         name: "boundaries",
@@ -133,7 +154,7 @@ test("actual page retains cross-page selection and deselects visible only", asyn
   await p
     .getByRole("checkbox", { name: "Select visible messages", exact: true })
     .check()
-  await p.getByRole("button", { name: "Next page", exact: true }).click()
+  await p.locator("button.page-link").first().click()
   await p
     .getByRole("checkbox", { name: "Select message: Message 3", exact: true })
     .check()
@@ -146,7 +167,7 @@ test("actual page retains cross-page selection and deselects visible only", asyn
     .getByRole("checkbox", { name: "Select visible messages", exact: true })
     .uncheck()
   expect(await p.getByRole("status").textContent()).toBe("Selected: 2")
-  await p.getByRole("button", { name: "Next page", exact: true }).click()
+  await p.locator("button.page-link").first().click()
   expect(
     await p
       .getByRole("checkbox", { name: "Select message: Message 1", exact: true })
@@ -160,7 +181,7 @@ test("cross-page batch dispatches each selected ID once", async () => {
   await p
     .getByRole("checkbox", { name: "Select message: Message 1", exact: true })
     .check()
-  await p.getByRole("button", { name: "Next page", exact: true }).click()
+  await p.locator("button.page-link").first().click()
   await p
     .getByRole("checkbox", { name: "Select message: Message 3", exact: true })
     .check()
@@ -184,7 +205,7 @@ test("retry across pages repeats only the failed middle request", async () => {
   await p
     .getByRole("checkbox", { name: "Select visible messages", exact: true })
     .check()
-  await p.getByRole("button", { name: "Next page", exact: true }).click()
+  await p.locator("button.page-link").first().click()
   await p
     .getByRole("checkbox", { name: "Select message: Message 3", exact: true })
     .check()
@@ -212,7 +233,7 @@ test("retry across pages repeats only the failed middle request", async () => {
 
 test.each(["read", "delete"])("a delayed page respects confirmed %s operations", async (action) => {
   const p = await open()
-  const next = p.getByRole("button", { name: "Next page" })
+  const next = p.locator("button.page-link").first()
   const first = p.getByRole("checkbox", { name: "Select message: Message 1" })
   await p.getByRole("checkbox", { name: "Select visible messages" }).check()
   await next.click()
