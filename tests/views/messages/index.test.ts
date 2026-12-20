@@ -40,7 +40,7 @@ const boundaries: Record<string, string> = {
   "@utils/rpc": `export const connectErrorToMessage=e=>e.message;export const rpcUnary=method=>async req=>{window.calls.push({method,id:String(req.id),read:req.read});if(window.delay)await new Promise(r=>setTimeout(r,window.delay));if(window.failId===String(req.id))throw Error('denied');if(method==='get')return {sender:{},recipients:[],isRecipient:true,wasUnread:false,subject:'Preview',bodyRich:''};return {updated:window.updated!==false}};`,
   "../navbar/navbar": "export const changeUnreadMessagesBadge=n=>window.badge+=n;",
   "@utils/proto-page": `import {render} from 'preact';import i18next from 'i18next';i18next.init({lng:'en',keySeparator:false,resources:{en:{translation:${JSON.stringify(translations)}}},initImmediate:false});window.calls=[];window.badge=0;export const mountProtoPage=(_,Page)=>render(<Page/>,document.querySelector('main'));`,
-  "@components/standard-pagination": `import {useSignal} from '@preact/signals';import {useEffect} from 'preact/hooks';export const StandardPagination=({children,onLoad,request})=>{const page=useSignal(1);useEffect(()=>{onLoad({messages:[1,2].map(n=>({id:BigInt((page.value-1)*2+n),unread:n===1,subject:'Message '+((page.value-1)*2+n),bodyPreview:'Preview',createdAt:1,recipients:[{}],recipientsCount:1,sender:{}}))})},[page.value,request.inbox]);return <><button onClick={()=>page.value=page.peek()===1?2:1}>Next page</button>{children()}</>};`,
+  "@components/standard-pagination": `import {useSignal} from '@preact/signals';import {useEffect} from 'preact/hooks';export const StandardPagination=({children,onLoad,onLoadStart,request})=>{const page=useSignal(1);useEffect(()=>{onLoadStart?.();const deliver=()=>onLoad({messages:[1,2].map(n=>({id:BigInt((page.value-1)*2+n),unread:n===1,subject:'Message '+((page.value-1)*2+n),bodyPreview:'Preview',createdAt:1,recipients:[{}],recipientsCount:1,sender:{}}))});if(window.deferPage)window.deliver=deliver;else deliver()},[page.value,request.inbox]);return <><button onClick={()=>page.value=page.peek()===1?2:1}>Next page</button>{children()}</>};`,
 }
 
 beforeAll(async () => {
@@ -207,6 +207,42 @@ test("retry across pages repeats only the failed middle request", async () => {
     ["1", "2", "3", "2"].map((id) => ({ method: "state", id, read: true })),
   )
   expect(await p.getByRole("alert").count()).toBe(0)
+  await p.close()
+})
+
+test.each(["read", "delete"])("a delayed page respects confirmed %s operations", async (action) => {
+  const p = await open()
+  const next = p.getByRole("button", { name: "Next page" })
+  const first = p.getByRole("checkbox", { name: "Select message: Message 1" })
+  await p.getByRole("checkbox", { name: "Select visible messages" }).check()
+  await next.click()
+  await first.waitFor({ state: "detached" })
+  await p.evaluate(() => Object.assign(window, { deferPage: true, failId: "2" }))
+  await next.click()
+  await p.waitForFunction(() => !!window.deliver)
+  if (action === "delete") p.once("dialog", (d) => d.accept())
+  const name = action === "read" ? "Mark selected messages as read" : "Delete selected messages"
+  await p.getByRole("button", { name }).click()
+  await p.getByRole("alert").waitFor()
+  await p.evaluate(() => {
+    window.deferPage = false
+    window.deliver()
+  })
+  const second = p.getByRole("checkbox", { name: "Select message: Message 2" })
+  await second.waitFor()
+  expect(await first.count()).toBe(action === "read" ? 1 : 0)
+  expect(await p.locator(".social-entry.unread").count()).toBe(0)
+  expect(await second.isChecked()).toBe(true)
+  if (action === "delete") {
+    await p.close()
+    return
+  }
+  expect(await p.evaluate(() => window.badge)).toBe(-1)
+  await next.click()
+  await first.waitFor({ state: "detached" })
+  await next.click()
+  await first.waitFor()
+  expect(await p.locator(".social-entry.unread").count()).toBe(1)
   await p.close()
 })
 

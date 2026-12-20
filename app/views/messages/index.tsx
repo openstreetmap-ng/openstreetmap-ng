@@ -367,6 +367,8 @@ mountProtoPage(IndexPageSchema, () => {
   const bulkError = useSignal("")
   const currentInbox = useRef(inbox)
   const mailboxVersion = useRef(0)
+  // Replay only writes that overlap this page request, never a later refresh.
+  const pageWrites = useRef<Map<bigint, boolean | "deleted"> | null>(null)
   if (currentInbox.current !== inbox) {
     currentInbox.current = inbox
     mailboxVersion.current++
@@ -396,6 +398,7 @@ mountProtoPage(IndexPageSchema, () => {
   }
 
   const updateMessageUnread = (messageId: bigint, unread: boolean) => {
+    pageWrites.current?.set(messageId, unread)
     messages.value = messages.value.map((message) =>
       message.id === messageId && message.unread !== unread
         ? ((message.unread = unread), message)
@@ -404,6 +407,7 @@ mountProtoPage(IndexPageSchema, () => {
   }
 
   const removeMessage = (messageId: bigint) => {
+    pageWrites.current?.set(messageId, "deleted")
     messages.value = messages.value.filter((message) => message.id !== messageId)
     const next = new Set(selected.peek())
     next.delete(messageId)
@@ -654,8 +658,18 @@ mountProtoPage(IndexPageSchema, () => {
                 method={Service.method.getPage}
                 request={{ inbox }}
                 urlKey="page"
+                onLoadStart={() => {
+                  pageWrites.current = new Map()
+                }}
                 onLoad={(data) => {
-                  messages.value = data.messages
+                  const writes = pageWrites.current
+                  pageWrites.current = null
+                  messages.value = data.messages.filter((message) => {
+                    const unread = writes?.get(message.id)
+                    if (unread === "deleted") return false
+                    if (unread !== undefined) message.unread = unread
+                    return true
+                  })
                 }}
               >
                 {() => (
