@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-3 -2 136 136" width="128" height="128" role="img" aria-labelledby="title">
+  <title id="title">OpenStreetMap-NG Founders</title>
+  <defs>
+    <path id="sheet" d="M6 13 36 19 63 12 89 19 116 11 124 42 117 67 124 92 116 119 88 125 62 118 35 124 5 119 12 91 5 66 12 40Z"/>
+    <clipPath id="folds"><use xlink:href="#sheet"/></clipPath>
+  </defs>
+  <g stroke="#fff" fill="none" stroke-linejoin="round">
+    <use xlink:href="#sheet" stroke-width="6"/>
+    <use xlink:href="#sheet" transform="translate(0 2)" stroke-width="8"/>
+    <path d="M84 22V8Q84 3 89 3H111Q116 3 116 8V22" stroke-width="6"/>
+  </g>
+  <use xlink:href="#sheet" transform="translate(0 2)" stroke="#152b2a" stroke-width="5" stroke-linejoin="round"/>
+  <g clip-path="url(#folds)">
+    <path fill="#c8eba4" d="M0 0h128v128H0z"/>
+    <path fill="#a4d886" d="M32 0 41 38 33 65 40 92 33 128H61L68 89 60 63 69 36 60 0ZM84 0 94 40 87 67 95 93 86 128H128V0Z"/>
+    <path fill="#75be74" d="M-5 67Q34 58 27 88T4 120ZM56 20Q48 30 52 42T77 44Q91 34 71 7ZM116 96Q101 90 90 103T105 133L128 127Z"/>
+    <path fill="none" stroke="#77bbdc" stroke-width="6" d="M-2 113Q16 90 35 93T72 76Q78 43 104 48T132 30"/>
+    <path fill="none" stroke="#fdfbe6" stroke-width="4" d="M21 5 27 34 56 42 61 87 51 101 79 109 115 83 132 79M67 132 79 109"/>
+    <path fill="none" stroke="#df8669" stroke-width="2" d="M21 5 27 34 56 42 61 87 51 101 79 109 115 83 132 79M67 132 79 109"/>
+    <path fill="#fff" opacity=".18" d="M0 40 41 38 69 36 94 40 128 42V0H0ZM0 66 33 65 60 63 87 67 128 67V92L95 93 68 89 40 92 0 91Z"/>
+  </g>
+  <use xlink:href="#sheet" fill="none" stroke="#152b2a" stroke-linejoin="round" stroke-width="3"/>
+  <path fill="#ffbd32" stroke="#152b2a" stroke-width="3" stroke-linejoin="round" d="M84 39V8Q84 3 89 3H111Q116 3 116 8V39L100 31Z"/>
+  <path fill="#ffdf69" d="M86 8Q86 5 89 5H100V29L86 36Z"/>
+  <path fill="#42311e" d="m100 7 3.3 7 7.7 1-5.6 5.3 1.4 7.7-6.8-3.8-6.8 3.8 1.4-7.7L89 15l7.7-1Z"/>
+  <g fill="#fff" stroke="#101c1e" stroke-linejoin="round" stroke-width="4">
+    <path d="M19 89V46H30L48 69V46H60V89H49L31 66V89Z"/>
+    <path d="M108 54 99 61C92 52 78 56 78 68 78 79 92 84 99 76V74H88V64H111V81C98 98 65 95 65 68 65 45 92 36 108 54Z"/>
+  </g>
+</svg>
