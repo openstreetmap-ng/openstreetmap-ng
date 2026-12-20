@@ -66,7 +66,8 @@ def extract_note_hashtags(body: str, /) -> tuple[str, dict[str, str] | None]:
 
 def append_note_hashtags(body: str, tags: dict[str, str] | None, /) -> str:
     """Render the comment's own snapshot, not the latest state of its note."""
-    if not tags or not (value := tags.get('hashtags')):
+    value = tags.get('hashtags') if tags else None
+    if not value:
         return body
     suffix = value.replace(';', ' ')
     # Extraction consumes one ASCII separator. Retain existing spaces on replay.
