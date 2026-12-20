@@ -179,6 +179,37 @@ test("cross-page batch dispatches each selected ID once", async () => {
   await p.close()
 })
 
+test("retry across pages repeats only the failed middle request", async () => {
+  const p = await open()
+  await p
+    .getByRole("checkbox", { name: "Select visible messages", exact: true })
+    .check()
+  await p.getByRole("button", { name: "Next page", exact: true }).click()
+  await p
+    .getByRole("checkbox", { name: "Select message: Message 3", exact: true })
+    .check()
+  const markRead = p.getByRole("button", {
+    name: "Mark selected messages as read",
+    exact: true,
+  })
+  await p.evaluate(() => { window.failId = "2" })
+  await markRead.click()
+  await p.getByRole("alert").waitFor()
+  expect(await p.getByRole("status").textContent()).toBe("Selected: 1")
+  expect(await p.evaluate(() => window.calls.map((c) => c.id))).toEqual(["1", "2", "3"])
+
+  await p.evaluate(() => { window.failId = null })
+  await markRead.click()
+  await p.waitForFunction(
+    () => document.querySelector("[role=status]")?.textContent === "Selected: 0",
+  )
+  expect(await p.evaluate(() => window.calls)).toEqual(
+    ["1", "2", "3", "2"].map((id) => ({ method: "state", id, read: true })),
+  )
+  expect(await p.getByRole("alert").count()).toBe(0)
+  await p.close()
+})
+
 test("switching mailbox during a batch stops remaining requests", async () => {
   const p = await open()
   await p
