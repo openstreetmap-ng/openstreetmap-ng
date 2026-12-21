@@ -65,6 +65,7 @@ export const ChangesetDiffControl = ({
       ),
     }
     const draw = () => {
+      map.off("idle", draw)
       if (!map.getSource(SOURCE)) map.addSource(SOURCE, { type: "geojson", data: filtered })
       else map.getSource<GeoJSONSource>(SOURCE)!.setData(filtered)
       if (!map.getLayer(LAYERS[0]!))
@@ -93,6 +94,11 @@ export const ChangesetDiffControl = ({
         })
     }
     if (map.isStyleLoaded()) draw()
+    else {
+      // Pending sources can delay style readiness without another style.load.
+      map.once("idle", draw)
+      scope.defer(() => map.off("idle", draw))
+    }
     map.on("style.load", draw)
     scope.defer(() => map.off("style.load", draw))
     scope.defer(() => {
