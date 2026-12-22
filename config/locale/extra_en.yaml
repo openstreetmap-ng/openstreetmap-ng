@@ -10,6 +10,7 @@ changeset_diff:
   error: Could not load complete version geometry.
   retry: Retry
   empty: No node or way geometry changes.
+  empty_phase: No geometry in this view. Select Both to see all changes.
   relations: "Relation geometry is not included ({{count}} relations)."
 editor:
   rapid:

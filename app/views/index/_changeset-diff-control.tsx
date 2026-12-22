@@ -1,4 +1,4 @@
-import { useSignal, type Signal } from "@preact/signals"
+import { useComputed, useSignal, type Signal } from "@preact/signals"
 import type { DataValid } from "@proto/changeset_pb"
 import { Service } from "@proto/element_pb"
 import { useDisposeSignalEffect } from "@utils/dispose-scope"
@@ -54,16 +54,18 @@ export const ChangesetDiffControl = ({
           status.value = error instanceof DiffTooLargeError ? "large" : "error"
       })
   })
+  const visible = useComputed<FeatureCollection>(() => {
+    if (status.value !== "ready") return empty
+    const selected = phase.value
+    if (selected === "all") return features.value
+    return {
+      type: "FeatureCollection",
+      features: features.value.features.filter((f) => f.properties?.phase === selected),
+    }
+  })
   useDisposeSignalEffect((scope) => {
     if (!active.value) return
-    const selected = phase.value
-    const collection = status.value === "ready" ? features.value : empty
-    const filtered: FeatureCollection = {
-      type: "FeatureCollection",
-      features: collection.features.filter(
-        (f) => selected === "all" || f.properties?.phase === selected,
-      ),
-    }
+    const filtered = visible.value
     const draw = () => {
       map.off("idle", draw)
       if (!map.getSource(SOURCE)) map.addSource(SOURCE, { type: "geojson", data: filtered })
@@ -165,7 +167,10 @@ export const ChangesetDiffControl = ({
                 <span class="text-danger">{t("changeset_diff.before")}</span>
                 {" / "}
                 <span class="text-success">{t("changeset_diff.after")}</span>
-                {!features.value.features.length && ` · ${t("changeset_diff.empty")}`}
+                {!visible.value.features.length &&
+                  (features.value.features.length
+                    ? ` · ${t("changeset_diff.empty_phase")}`
+                    : ` · ${t("changeset_diff.empty")}`)}
               </span>
             )}
             {!!data.relations.length && (
