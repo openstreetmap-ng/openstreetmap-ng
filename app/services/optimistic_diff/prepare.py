@@ -228,6 +228,8 @@ class OptimisticDiffPrepare:
         count = 0
         for typed_id, entry in self.element_state.items():
             element = entry.current
+            if element is entry.remote:  # Preloaded but never edited (skipped delete)
+                continue
             if element_type(typed_id) != 'node' or not element['visible']:
                 continue
             point = element['point']

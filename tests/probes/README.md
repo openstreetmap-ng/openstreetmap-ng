@@ -14,7 +14,8 @@ explicit boundaries; the probe does not validate a real transaction or HTTP
 request. It runs outside pytest because the root autouse fixture requires the
 full database/application environment.
 
-The 10 cases cover the threshold, single/empty uploads, exact coordinates,
+The 12 cases cover skipped deletes, edits at unchanged coordinates,
+the threshold, single/empty uploads, exact coordinates,
 deleted/non-node entries, distinct final node state, privileged bypass and the
 actual preparation call site. The project pytest integration file
 `tests/services/optimistic_diff/test_null_island.py` adds 5 database cases,

@@ -104,7 +104,7 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
     def check(self, elements):
         prep = Prepare(None, [])
         prep.element_state = {
-            e['typed_id']: SimpleNamespace(current=e) for e in elements
+            e['typed_id']: SimpleNamespace(remote=None, current=e) for e in elements
         }
         prep._check_null_island_nodes()
 
@@ -140,8 +140,12 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(HTTPException):
             self.check([node(-1), node(-2)])
 
-    async def prepare(self, elements):
+    async def prepare(self, elements, *, remote=None, can_delete=True):
         prep = Prepare(None, elements)
+        if remote is not None:
+            prep.element_state[remote['typed_id']] = SimpleNamespace(
+                remote=remote, current=remote
+            )
 
         async def noop(*args):
             return None
@@ -155,7 +159,7 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
         prep._update_changeset_bounds = noop
         prep._check_members_remote = noop
         prep._push_bbox_info = lambda *_args: None
-        prep._check_element_can_delete = lambda *_args: True
+        prep._check_element_can_delete = lambda *_args: can_delete
         prep._update_changeset_size = lambda **_kw: None
         ENV['ElementQuery'] = SimpleNamespace(
             get_current_sequence_id=lambda: asyncio.sleep(0, result=1)
@@ -163,6 +167,16 @@ class GuardTests(unittest.IsolatedAsyncioTestCase):
         ENV['ChangesetBoundsQuery'] = SimpleNamespace(resolve_bounds=noop)
         await prep.prepare()
         return prep
+
+    async def test_skipped_delete_does_not_count_preloaded_node(self):
+        deletion = dict(node(7, version=2, visible=False), delete_if_unused=True)
+        created = node(-1)
+        prep = await self.prepare([deletion, created], remote=node(7), can_delete=False)
+        self.assertEqual([e['typed_id'] for e in prep.apply_elements], [-1])
+
+    async def test_edit_at_unchanged_coordinates_still_counts(self):
+        with self.assertRaises(HTTPException):
+            await self.prepare([node(7, version=2), node(-1)], remote=node(7))
 
     async def test_actual_prepare_rejects_before_apply(self):
         with self.assertRaises(HTTPException):
