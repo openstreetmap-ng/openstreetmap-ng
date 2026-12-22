@@ -442,10 +442,11 @@ mountProtoPage(IndexPageSchema, () => {
         } else {
           const read = action === "read"
           const response = await rpcUnary(Service.method.updateReadState)({ id, read })
+          // The account badge survives a mailbox switch, unlike the rows below.
+          if (response.updated) changeUnreadMessagesBadge(read ? -1 : 1)
           if (mailboxVersion.current !== version) return
           batch(() => {
             updateMessageUnread(id, !read)
-            if (response.updated) changeUnreadMessagesBadge(read ? -1 : 1)
             if (query.peek().show === id) query.value = getQueryWithoutShow(query)
           })
         }

@@ -303,6 +303,7 @@ test("switching mailbox during a batch stops remaining requests", async () => {
   await p.evaluate(() => window.changeMailbox("outbox"))
   await p.waitForTimeout(350)
   expect(await p.evaluate(() => window.calls.map((c) => c.id))).toEqual(["1"])
+  expect(await p.evaluate(() => window.badge)).toBe(-1)
   expect(await p.getByRole("status").textContent()).toBe("Selected: 0")
   expect(await p.getByRole("alert").count()).toBe(0)
   await p.close()
