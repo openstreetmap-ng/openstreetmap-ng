@@ -42,11 +42,13 @@ export const configureEditHelp = (target: HTMLElement, onComplete: () => void) =
     disposed = true
     document.body.removeEventListener("click", complete)
     collapse?.removeEventListener("shown.bs.collapse", show)
+    collapse?.removeEventListener("hidden.bs.collapse", show)
     window.removeEventListener("resize", show)
     tooltip.dispose()
   }
 
   collapse?.addEventListener("shown.bs.collapse", show)
+  collapse?.addEventListener("hidden.bs.collapse", show)
   window.addEventListener("resize", show)
   show()
   return dispose

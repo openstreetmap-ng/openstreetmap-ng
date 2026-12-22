@@ -197,6 +197,24 @@ test("mobile tutorial waits for a visible edit control", async () => {
   }
 })
 
+test("programmatic menu collapse pauses the mobile tutorial", async () => {
+  const page = await pageFor("?edit_help=1", 390)
+  try {
+    const menu = page.getByRole("button", { name: "Menu", exact: true })
+    await menu.click()
+    await page.getByRole("tooltip").waitFor({ timeout: 1500 })
+    await page.evaluate(() => window.dispatchEvent(new Event("hide-menu")))
+    await page.locator(".navbar-collapse").waitFor({ state: "hidden", timeout: 1500 })
+    expect(await page.locator(".tooltip.show").count()).toBe(0)
+    await page.locator("#map-area").click()
+    expect(new URL(page.url()).searchParams.get("edit_help")).toBe("1")
+    await menu.click()
+    await page.getByRole("tooltip").waitFor({ timeout: 1500 })
+  } finally {
+    await page.close()
+  }
+})
+
 test("navigation and browser back do not retain a completed tutorial", async () => {
   const page = await pageFor("?edit_help=1&keep=a#map=5/2/1")
   try {

@@ -1,6 +1,11 @@
 import { configureRouter, defineRoute } from "@index/router"
 import "../../../app/views/navbar/navbar-left"
+import { Collapse } from "bootstrap"
 import i18next from "i18next"
+
+window.addEventListener("hide-menu", () => {
+  Collapse.getInstance(document.querySelector(".navbar-collapse")!)!.hide()
+})
 
 await i18next.init({
   lng: "en",
