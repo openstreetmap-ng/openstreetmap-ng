@@ -2,6 +2,7 @@
 
 # ruff: noqa: PT009, PT027
 import ast
+import logging
 import sys
 import unittest
 from contextlib import asynccontextmanager
@@ -130,7 +131,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             NoteService=SimpleNamespace(notify_activity=notify),
             CHANGESET_IDLE_TIMEOUT=1,
             CHANGESET_OPEN_TIMEOUT=2,
-            logging=SimpleNamespace(debug=lambda *_args: None),
+            logging=logging,
         )
 
         tags = self.tags
@@ -175,6 +176,20 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             }),
             {1: '', 2: 'global'},
         )
+
+    async def test_notification_failure_is_isolated_after_commit(self):
+        attempted = []
+
+        async def notify(note, comment):
+            attempted.append(note['id'])
+            if note['id'] == 2:
+                raise OSError('delivery failed')
+
+        ENV['NoteService'].notify_activity = notify
+        with self.assertLogs(level='ERROR') as logs:
+            await ENV['notify_changeset_notes']([({'id': i}, {}) for i in (1, 2, 3)])
+        self.assertEqual(attempted, [1, 2, 3])
+        self.assertIn('note 2', logs.output[0])
 
     async def test_manual_real_method_wiring(self):
         await ENV['close'](17)

@@ -1,3 +1,5 @@
+import logging
+
 from psycopg import AsyncConnection
 
 from app.db import db_fetchone, db_insert, db_update
@@ -99,4 +101,8 @@ async def close_changeset_notes(
 
 async def notify_changeset_notes(items: list[tuple[Note, NoteComment]]):
     for note, comment in items:
-        await NoteService.notify_activity(note, comment)
+        try:
+            await NoteService.notify_activity(note, comment)
+        except Exception:
+            # Closure is already committed; keep delivering the remaining notices.
+            logging.exception('Failed to notify subscribers of note %s', note['id'])
