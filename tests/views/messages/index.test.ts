@@ -42,6 +42,7 @@ const boundaries: Record<string, string> = {
     if(method.localName==='getPage'){
       const currentPage=req.state.requestedPage;
       if(window.deferPage)await new Promise(resolve=>window.deliver=resolve);
+      if(window.failPage)throw Error('page unavailable');
       return {
         state:{currentPage,totalExtent:{case:'knownTotal',value:{numPages:2,numItems:4}}},
         messages:[1,2].map(n=>{
@@ -149,6 +150,19 @@ test("batch preserves order and continues after failure", async () => {
   ).toEqual([])
 })
 
+test("visible selection is unavailable while loading or after a page error", async () => {
+  const p = await open()
+  const visible = p.getByRole("checkbox", { name: "Select visible messages" })
+  await p.evaluate(() => Object.assign(window, { deferPage: true, failPage: true }))
+  await p.locator("button.page-link").first().click()
+  await p.waitForFunction(() => !!window.deliver)
+  expect(await visible.isDisabled()).toBe(true)
+  await p.evaluate(() => window.deliver())
+  await p.getByText("page unavailable", { exact: false }).first().waitFor()
+  expect(await visible.isDisabled()).toBe(true)
+  await p.close()
+})
+
 test("actual page retains cross-page selection and deselects visible only", async () => {
   const p = await open()
   await p
@@ -159,6 +173,14 @@ test("actual page retains cross-page selection and deselects visible only", asyn
     .getByRole("checkbox", { name: "Select message: Message 3", exact: true })
     .check()
   expect(await p.getByRole("status").textContent()).toBe("Selected: 3")
+  let prompt = ""
+  p.once("dialog", (dialog) => {
+    prompt = dialog.message()
+    return dialog.dismiss()
+  })
+  await p.getByRole("button", { name: "Delete selected messages" }).click()
+  expect(prompt).toBe("Delete 3 selected messages?")
+  expect(await p.evaluate(() => window.calls.length)).toBe(0)
   await p
     .getByRole("checkbox", { name: "Select visible messages", exact: true })
     .check()

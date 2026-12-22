@@ -361,6 +361,7 @@ mountProtoPage(IndexPageSchema, () => {
   const inbox = route.value === "inbox"
   const query = route.query
   const messages = useSignal<GetPageResponse_SummaryValid[]>([])
+  const pageReady = useSignal(false)
   const previewState = useSignal<PreviewState>({ status: "loading" })
   const selected = useSignal(new Set<bigint>())
   const bulkBusy = useSignal(false)
@@ -387,6 +388,7 @@ mountProtoPage(IndexPageSchema, () => {
   }
 
   const selectVisible = () => {
+    if (!pageReady.peek()) return
     const next = new Set(selected.peek())
     const visible = messages.peek()
     const all = visible.length > 0 && visible.every(({ id }) => next.has(id))
@@ -417,8 +419,12 @@ mountProtoPage(IndexPageSchema, () => {
   const applyBulk = async (action: BulkAction) => {
     if (bulkBusy.peek() || !selected.peek().size || (!inbox && action !== "delete"))
       return
-    if (action === "delete" && !confirm(t("messages.delete_confirmation"))) return
     const ids = [...selected.peek().keys()]
+    if (
+      action === "delete" &&
+      !confirm(t("mailbox_selection.confirm_delete", { count: ids.length }))
+    )
+      return
     const version = mailboxVersion.current
     query.value = getQueryWithoutShow(query)
     bulkBusy.value = true
@@ -589,7 +595,7 @@ mountProtoPage(IndexPageSchema, () => {
                         messages.value.length > 0 &&
                         messages.value.every(({ id }) => selected.value.has(id))
                       }
-                      disabled={!messages.value.length}
+                      disabled={!pageReady.value || !messages.value.length}
                       onChange={selectVisible}
                     />
                     {t("mailbox_selection.select_visible")}
@@ -659,6 +665,7 @@ mountProtoPage(IndexPageSchema, () => {
                 request={{ inbox }}
                 urlKey="page"
                 onLoadStart={() => {
+                  pageReady.value = false
                   pageWrites.current = new Map()
                 }}
                 onLoad={(data) => {
@@ -670,6 +677,7 @@ mountProtoPage(IndexPageSchema, () => {
                     if (unread !== undefined) message.unread = unread
                     return true
                   })
+                  pageReady.value = true
                 }}
               >
                 {() => (
