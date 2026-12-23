@@ -386,7 +386,7 @@ async def _optimize_quality(
             best_img = img_bytes
             break
     else:
-        raise_for.image_too_big()
+        raise_for.image_too_big(animated=animation is not None)
 
     # fine-tune with binary search
     while low <= high:
