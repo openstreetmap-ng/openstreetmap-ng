@@ -187,8 +187,16 @@ class Exceptions:
     def image_not_found(self):
         raise APIError(status.HTTP_404_NOT_FOUND, detail='Image not found')
 
-    def image_too_big(self):
-        raise APIError(status.HTTP_413_CONTENT_TOO_LARGE, detail='Image is too large')
+    def image_too_big(self, *, animated: bool = False) -> NoReturn:
+        hint = (
+            'Try a shorter animation or upload a still image.'
+            if animated
+            else 'Try an image with smaller dimensions.'
+        )
+        raise APIError(
+            status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=f'Image is still too large after compression. {hint}',
+        )
 
     def image_inappropriate(self):
         raise APIError(
