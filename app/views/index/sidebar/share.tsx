@@ -74,6 +74,7 @@ export const ShareSidebar = ({ close }: { close: () => void }) => {
 
   const withAttribution = useSignal(true)
   const exporting = useSignal(false)
+  const emptyRegion = useSignal(false)
 
   const shareView = useSignal<LonLatZoom>()
   const shareLayersCode = useSignal<string>()
@@ -161,6 +162,7 @@ export const ShareSidebar = ({ close }: { close: () => void }) => {
 
   useSignalEffect(() => {
     let locationFilter = locationFilterRef.current
+    emptyRegion.value = false
     if (!locationFilterEnabled.value) {
       locationFilter?.remove()
       return
@@ -179,6 +181,7 @@ export const ShareSidebar = ({ close }: { close: () => void }) => {
     e.preventDefault()
     if (exporting.value) return
     exporting.value = true
+    emptyRegion.value = false
 
     try {
       const filterBounds = locationFilterEnabled.value
@@ -192,6 +195,10 @@ export const ShareSidebar = ({ close }: { close: () => void }) => {
         shareMarkerLngLat.peek(),
         withAttribution.value,
       )
+      if (!blob) {
+        emptyRegion.value = true
+        return
+      }
       const url = URL.createObjectURL(blob)
 
       const now = new Date()
@@ -305,6 +312,14 @@ export const ShareSidebar = ({ close }: { close: () => void }) => {
           </select>
         </label>
 
+        {emptyRegion.value && (
+          <p
+            class="text-danger"
+            role="alert"
+          >
+            {t("map.export.empty_region")}
+          </p>
+        )}
         <button
           class="btn btn-primary px-4 mb-2"
           type="submit"
