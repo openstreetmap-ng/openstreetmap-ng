@@ -69,6 +69,29 @@ afterAll(async () => {
   server?.stop(true)
 })
 
+test("mobile diff keeps both sides of a date-line move visible", async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 800 } })
+  try {
+    await page.goto(new URL("?dateline", server.url).href)
+    await page.getByRole("button", { name: "Open changeset diff", exact: true }).click()
+    await page.waitForFunction(async () => {
+      const source = window.map.getSource("changeset-diff")
+      return source && (await source.getData()).features.length === 2 && window.map.loaded()
+    })
+    const result = await page.evaluate(() => {
+      const bounds = window.map.getBounds()
+      return {
+        span: bounds.getEast() - bounds.getWest(),
+        count: window.map.queryRenderedFeatures({ layers: ["changeset-diff-point"] }).length,
+      }
+    })
+    expect(result.span).toBeLessThan(0.1)
+    expect(result.count).toBe(2)
+  } finally {
+    await page.close()
+  }
+})
+
 for (const width of [1280, 390])
   test(`real MapLibre diff lifecycle at ${width}px`, async () => {
     const page = await browser.newPage({ viewport: { width, height: 800 } })

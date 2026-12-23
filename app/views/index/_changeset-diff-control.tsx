@@ -38,12 +38,32 @@ export const ChangesetDiffControl = ({
     )
       .then((result) => {
         if (scope.signal.aborted) return
-        const bounds = new LngLatBounds()
+        let bounds = new LngLatBounds()
+        const shifted = new LngLatBounds()
+        const extend = ([lng, lat]: number[]) => {
+          bounds.extend([lng, lat])
+          shifted.extend([lng < 0 ? lng + 360 : lng, lat])
+        }
         for (const feature of result.features) {
           const geometry = feature.geometry
-          if (geometry.type === "Point") bounds.extend(geometry.coordinates as [number, number])
+          if (geometry.type === "Point") extend(geometry.coordinates)
           else if (geometry.type === "LineString")
-            for (const point of geometry.coordinates) bounds.extend(point as [number, number])
+            for (const point of geometry.coordinates) extend(point)
+        }
+        // Fit a date-line crossing in the world copy nearest the camera.
+        if (
+          !bounds.isEmpty() &&
+          bounds.getEast() - bounds.getWest() > 180 &&
+          shifted.getEast() - shifted.getWest() < 180 &&
+          map.getRenderWorldCopies()
+        ) {
+          const offset = 360 * Math.round((map.getCenter().lng - shifted.getCenter().lng) / 360)
+          bounds = new LngLatBounds([
+            shifted.getWest() + offset,
+            shifted.getSouth(),
+            shifted.getEast() + offset,
+            shifted.getNorth(),
+          ])
         }
         if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 35, maxZoom: 18, duration: 0 })
         features.value = result

@@ -13,6 +13,7 @@ window.calls = []
 window.fail = false
 window.delay = 0
 window.aborted = 0
+const dateline = location.search === "?dateline"
 window.loadVersion = async (request, { signal: abort }) => {
   const wire = toBinary(Service.method.get.input, create(Service.method.get.input, request))
   const parsed = fromBinary(Service.method.get.input, wire)
@@ -46,7 +47,9 @@ window.loadVersion = async (request, { signal: abort }) => {
                   {
                     id: ref.id,
                     location: {
-                      lon: -0.12 + Number(ref.id) * 0.01 + Number(ref.version) * 0.002,
+                      lon: dateline
+                        ? (ref.version === 1n ? 179.99 : -179.99)
+                        : -0.12 + Number(ref.id) * 0.01 + Number(ref.version) * 0.002,
                       lat: 51.5 + Number(ref.id) * 0.003,
                     },
                   },
@@ -94,7 +97,7 @@ window.mount = (large = false) => {
       key={String(large)}
       data={{
         id: 22n,
-        nodes: large
+        nodes: dateline ? [{ id: 1n, version: 2n, visible: true }] : large
           ? Array.from({ length: 201 }, (_, i) => ({
               id: BigInt(i + 1),
               version: 1n,
@@ -105,7 +108,7 @@ window.mount = (large = false) => {
               { id: 2n, version: 3n, visible: false },
               { id: 3n, version: 1n, visible: true },
             ],
-        ways: large ? [] : [{ id: 4n, version: 2n, visible: true }],
+        ways: large || dateline ? [] : [{ id: 4n, version: 2n, visible: true }],
         relations: [{ id: 9n }],
       }}
       map={window.map}
