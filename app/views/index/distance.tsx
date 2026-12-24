@@ -1,7 +1,13 @@
 import { SidebarHeader } from "@index/_action-sidebar"
 import { defineRoute } from "@index/router"
 import { fitBoundsIfNeeded } from "@map/bounds"
-import { closestPointOnSegment } from "@map/geometry"
+import {
+  buildGeodesicSegment,
+  closestPointOnPolyline,
+  geodesicMidpointWithTangent,
+  normalizeLonLat,
+  wrapLon,
+} from "@map/geometry"
 import { emptyFeatureCollection, type LayerId, layersConfig } from "@map/layers/layers"
 import { getMarkerIconElement, MARKER_ICON_ANCHOR, type MarkerColor } from "@map/marker"
 import { batch, type Signal, useSignal, useSignalEffect } from "@preact/signals"
@@ -89,7 +95,7 @@ const DistanceSidebar = ({
     const out: (readonly [lon: number, lat: number])[] = []
     for (const entry of markers.current) {
       const { lng, lat } = entry.marker.getLngLat()
-      out.push([lng, lat])
+      out.push([wrapLon(lng), lat])
     }
     return out.length ? (out as Polyline) : undefined
   }
@@ -151,18 +157,12 @@ const DistanceSidebar = ({
     const endEntry = markers.current[endIndex]!
     const startLngLat = startEntry.marker.getLngLat()
     const endLngLat = endEntry.marker.getLngLat()
-
-    const startScreenPoint = map.project(startLngLat)
-    const endScreenPoint = map.project(endLngLat)
-
-    // Calculate middle point
-    // TODO: make sure this works correctly with 3d globe (#155)
-    const middlePoint = map.unproject(
-      new Point(
-        (startScreenPoint.x + endScreenPoint.x) / 2, //
-        (startScreenPoint.y + endScreenPoint.y) / 2,
-      ),
+    const { midpoint, before, after } = geodesicMidpointWithTangent(
+      [startLngLat.lng, startLngLat.lat],
+      [endLngLat.lng, endLngLat.lat],
     )
+    const startScreenPoint = map.project(before)
+    const endScreenPoint = map.project(after)
 
     let angle = Math.atan2(
       endScreenPoint.y - startScreenPoint.y,
@@ -176,7 +176,7 @@ const DistanceSidebar = ({
     const label = endEntry.label!
     totalDistance.value = totalDistance.peek() + (newDistance - label.distance)
     label.distance = newDistance
-    label.setLngLat(middlePoint)
+    label.setLngLat(midpoint)
     label.setRotation((angle * 180) / Math.PI)
     label.getElement().textContent = formatDistance(newDistance, unit.peek())
   }
@@ -185,10 +185,10 @@ const DistanceSidebar = ({
     assertGreater(endIndex, 0)
     const startLngLat = markers.current[endIndex - 1]!.marker.getLngLat()
     const endLngLat = markers.current[endIndex]!.marker.getLngLat()
-    return [
+    return buildGeodesicSegment(
       [startLngLat.lng, startLngLat.lat],
       [endLngLat.lng, endLngLat.lat],
-    ]
+    )
   }
 
   const makeSegmentFeature = (endIndex: number): Feature<LineString> => ({
@@ -296,13 +296,19 @@ const DistanceSidebar = ({
 
   const updateMarkerDataNow = (id: number, lngLat: LngLat) => {
     const index = markerIdToIndex.get(id)!
-    markers.current[index]!.marker.setLngLat(lngLat)
+    markers.current[index]!.marker.setLngLat(normalizeLonLat([lngLat.lng, lngLat.lat]))
     updateSegmentsAround(index)
+  }
+
+  const toCanonicalLonLat = (lngLat: LngLatLike): [number, number] => {
+    if (Array.isArray(lngLat)) return normalizeLonLat(lngLat)
+    const lon = "lon" in lngLat ? lngLat.lon : lngLat.lng
+    return normalizeLonLat([lon, lngLat.lat])
   }
 
   const createMarkerEntry = (lngLat: LngLatLike, index: number, color: MarkerColor) => {
     const id = nextMarkerId.current++
-    const marker = markerFactory(color).setLngLat(lngLat).addTo(map)
+    const marker = markerFactory(color).setLngLat(toCanonicalLonLat(lngLat)).addTo(map)
 
     const entry: MarkerEntry = {
       id,
@@ -461,39 +467,34 @@ const DistanceSidebar = ({
     const marker = ghostMarker.current
     marker.getElement().hidden = false
 
+    const evaluateSegmentHit = (segmentId: number) => {
+      const endIndex = markerIdToIndex.get(segmentId)!
+      const coords = segmentCoords(endIndex)
+      const projected = coords.map((c) => map.project(c))
+      const hit = closestPointOnPolyline(hitPoint, projected)
+      const a = coords[hit.segmentIndex]!
+      const b = coords[Math.min(hit.segmentIndex + 1, coords.length - 1)]!
+      const lngLat = normalizeLonLat([
+        a[0] + (b[0] - a[0]) * hit.t,
+        a[1] + (b[1] - a[1]) * hit.t,
+      ])
+      return { distanceSq: hit.distanceSq, lngLat }
+    }
+
     const firstSegmentId = Number(features[0]!.id)
-    const firstEndIndex = markerIdToIndex.get(firstSegmentId)!
-    const firstStartLngLat = markers.current[firstEndIndex - 1]!.marker.getLngLat()
-    const firstEndLngLat = markers.current[firstEndIndex]!.marker.getLngLat()
     let bestEndId = firstSegmentId
-    let bestClosestPoint = closestPointOnSegment(
-      hitPoint,
-      map.project(firstStartLngLat),
-      map.project(firstEndLngLat),
-    )
-    let bestDistanceSq =
-      (bestClosestPoint.x - hitPoint.x) ** 2 + (bestClosestPoint.y - hitPoint.y) ** 2
+    let bestHit = evaluateSegmentHit(firstSegmentId)
 
     for (let i = 1; i < features.length; i++) {
       const segmentId = Number(features[i]!.id)
-      const endIndex = markerIdToIndex.get(segmentId)!
-      const startLngLat = markers.current[endIndex - 1]!.marker.getLngLat()
-      const endLngLat = markers.current[endIndex]!.marker.getLngLat()
-      const closestPoint = closestPointOnSegment(
-        hitPoint,
-        map.project(startLngLat),
-        map.project(endLngLat),
-      )
-      const distanceSq =
-        (closestPoint.x - hitPoint.x) ** 2 + (closestPoint.y - hitPoint.y) ** 2
-      if (distanceSq >= bestDistanceSq) continue
-      bestDistanceSq = distanceSq
+      const candidate = evaluateSegmentHit(segmentId)
+      if (candidate.distanceSq >= bestHit.distanceSq) continue
+      bestHit = candidate
       bestEndId = segmentId
-      bestClosestPoint = closestPoint
     }
 
     ghostEndMarkerId.current = bestEndId
-    marker.setLngLat(map.unproject(bestClosestPoint))
+    marker.setLngLat(bestHit.lngLat)
   }
 
   const resetState = () => {
