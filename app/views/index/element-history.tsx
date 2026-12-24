@@ -2,6 +2,7 @@ import { BTooltip } from "@components/bootstrap-wrappers"
 import { PageOrder, StandardPagination } from "@components/standard-pagination"
 import { Tags } from "@components/tags"
 import { SidebarHeader } from "@index/_action-sidebar"
+import { findTagMatches } from "@index/_element-history-helpers"
 import {
   ElementIdParam,
   ElementLocation,
@@ -34,8 +35,17 @@ const getPageTitle = (type: ElementTypeSlug, id: string) => {
   }
 }
 
-const ElementHistoryEntry = ({ map, data }: { map: MaplibreMap; data: DataValid }) => {
+const ElementHistoryEntry = ({
+  map,
+  data,
+  matchingVersion,
+}: {
+  map: MaplibreMap
+  data: DataValid
+  matchingVersion: bigint | undefined
+}) => {
   const { type, id, version } = data.ref
+  const historyPath = `/${getElementTypeSlug(type)}/${id}/history`
   const isLatest = !data.nextVersion
   const location = data.location
 
@@ -49,12 +59,20 @@ const ElementHistoryEntry = ({ map, data }: { map: MaplibreMap; data: DataValid 
     <div class="version-section section position-relative">
       <a
         class={`stretched-link link-underline link-underline-opacity-0-hover version-badge badge mb-3 ${isLatest ? "is-latest" : ""}`}
-        href={`/${getElementTypeSlug(type)}/${id}/history/${version}`}
+        href={`${historyPath}/${version}`}
         onMouseEnter={() => focusObjects(map, getElements(), elementFocusPaint)}
         onMouseLeave={() => focusObjects(map)}
       >
         {t("browse.version")} {version}
       </a>
+      {matchingVersion !== undefined && (
+        <a
+          class="small ms-2"
+          href={`${historyPath}/${matchingVersion}`}
+        >
+          {t("element.tags_match_version", { version: matchingVersion.toString() })}
+        </a>
+      )}
 
       <ElementMeta data={data} />
 
@@ -130,19 +148,23 @@ const ElementHistorySidebar = ({
         navClassBottom="mb-0"
         spinnerClass="pt-4"
       >
-        {(resp) => (
-          <div class="section p-0">
-            <div>
-              {resp.elements.map((entry) => (
-                <ElementHistoryEntry
-                  key={entry.ref.version}
-                  map={map}
-                  data={entry}
-                />
-              ))}
+        {({ elements }) => {
+          const matches = findTagMatches(elements)
+          return (
+            <div class="section p-0">
+              <div>
+                {elements.map((entry) => (
+                  <ElementHistoryEntry
+                    key={entry.ref.version}
+                    map={map}
+                    data={entry}
+                    matchingVersion={matches.get(entry.ref.version)}
+                  />
+                ))}
+              </div>
             </div>
-          </div>
-        )}
+          )
+        }}
       </StandardPagination>
     </div>
   )
