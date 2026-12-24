@@ -24,6 +24,7 @@ map:
     title: Data export
   export:
     select_custom_region: Select a custom region
+    empty_region: Move the selected region into view or enlarge it, then try again.
     min_lon: Minimum longitude
     max_lon: Maximum longitude
     min_lat: Minimum latitude

@@ -93,16 +93,22 @@ export const exportMapImage = async (
 
   if (filterBounds) {
     console.debug("ExportImage: Filtering bounds", { mapBounds, filterBounds })
-    const { top, left, bottom, right } = getImageTrim(
+    const trim = getImageTrim(
       map,
       exportCanvas.width,
       exportCanvas.height,
       mapBounds,
       filterBounds,
     )
+    if (!trim) return null
+    const { top, left, right, bottom } = trim
+    const width = exportCanvas.width - left - right
+    const height = exportCanvas.height - top - bottom
+    // A nonempty geographic overlap can round down to less than one pixel.
+    if (width <= 0 || height <= 0) return null
     const trimCanvas = document.createElement("canvas")
-    trimCanvas.width = exportCanvas.width - (left + right)
-    trimCanvas.height = exportCanvas.height - (top + bottom)
+    trimCanvas.width = width
+    trimCanvas.height = height
     ctx = trimCanvas.getContext("2d", { alpha: false })!
     ctx.drawImage(
       exportCanvas,
@@ -161,9 +167,7 @@ const getImageTrim = (
   mapBounds: LngLatBounds,
   filterBounds: LngLatBounds,
 ) => {
-  if (!boundsIntersect(mapBounds, filterBounds)) {
-    return { top: 0, left: 0, bottom: 0, right: 0 }
-  }
+  if (!boundsIntersect(mapBounds, filterBounds)) return null
   filterBounds = boundsIntersection(mapBounds, filterBounds)
   const bottomLeft = map.project(filterBounds.getSouthWest())
   const topRight = map.project(filterBounds.getNorthEast())

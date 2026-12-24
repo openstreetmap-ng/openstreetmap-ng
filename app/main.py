@@ -115,7 +115,11 @@ async def lifespan(_):
             # freeze uncollected gc objects for improved performance
             gc.collect()
             gc.freeze()
-            yield
+            try:
+                yield
+            finally:
+                # Let native extensions such as DuckDB clean up before Python exits.
+                gc.unfreeze()
 
 
 register_url_convertor('element_type', ElementTypeConvertor())
