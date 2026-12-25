@@ -34,10 +34,10 @@ done
 
 echo "Found ${#files[@]} source files"
 
-# Keep profiling enabled and let Cython select the tracing API for this Python.
 CFLAGS="$(python-config --cflags) $CFLAGS \
   -shared -fPIC \
-  -DCYTHON_PROFILE=1"
+  -DCYTHON_PROFILE=1 \
+  -DCYTHON_USE_SYS_MONITORING=0"
 export CFLAGS
 
 LDFLAGS="$(python-config --ldflags) $LDFLAGS"
