@@ -394,14 +394,16 @@ const LAYER_TYPE_FILTERS: Partial<Record<LayerType, FilterSpecification>> = {
   symbol: ["==", ["geometry-type"], "Point"],
 }
 
-// Effective priority of each rendered layer id, so overlays added later
-// respect per-type priorities of layers added earlier (e.g. base symbols).
-const renderedLayerPriorities = new Map<string, number>()
-
-const getRenderedLayerPriority = (map: MaplibreMap, id: string) =>
-  renderedLayerPriorities.get(id) ??
-  layersConfig.get(resolveExtendedLayerId(id))?.priority ??
-  0
+const getRenderedLayerPriority = (map: MaplibreMap, id: string) => {
+  const config = layersConfig.get(resolveExtendedLayerId(id))
+  if (
+    config?.isBaseLayer &&
+    config.specification.type === "vector" &&
+    map.getLayer(id)?.type === "symbol"
+  )
+    return BASE_SYMBOL_PRIORITY
+  return config?.priority ?? 0
+}
 
 const findLayerBeforeId = (map: MaplibreMap, priority: number) =>
   map
@@ -472,7 +474,6 @@ export const addMapLayer = (
           layer.source as LayerType,
         )
       map.addLayer(layerObject, layerBeforeId)
-      renderedLayerPriorities.set(layerObject.id, layerPriority)
     }
   } else {
     console.debug("Layers: Adding", layerId, layerTypes, "before", beforeId)
@@ -520,7 +521,6 @@ export const addMapLayer = (
       // @ts-expect-error
       if (filter) layerObject.filter = filter
       map.addLayer(layerObject, beforeId)
-      renderedLayerPriorities.set(layerObject.id, priority)
     }
   }
 
@@ -544,7 +544,6 @@ export const removeMapLayer = (
     if (resolveExtendedLayerId(extendedLayerId) !== layerId) continue
     console.debug("Layers: Removing", extendedLayerId, "for", layerId)
     map.removeLayer(extendedLayerId)
-    renderedLayerPriorities.delete(extendedLayerId)
     removed = true
   }
   if (removed) {
