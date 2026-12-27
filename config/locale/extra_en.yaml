@@ -43,6 +43,14 @@ changeset:
   count_one: "changeset"
   count_other: "changesets"
   viewing_edits_from_date: Viewing edits from {{date}}
+  way_reversals:
+    title: Way reversals
+    description: Find edits that reversed the entire node list. The arrows show the order of two adjacent nodes in each version.
+    version: "Way {{id}}, version {{version}}"
+    oneway_only: Only ways tagged oneway in either version
+    empty: No matching way reversals.
+    unavailable: Previous version unavailable. Cannot compare node order.
+    navigation: Way reversal pages
 changesets_history:
   changesets_above: Changesets above
   changesets_below: Changesets below

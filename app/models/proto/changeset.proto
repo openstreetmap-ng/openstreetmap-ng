@@ -14,6 +14,10 @@ service Service {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 
+  rpc GetWayReversals(GetWayReversalsRequest) returns (GetWayReversalsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
   rpc GetComments(GetCommentsRequest) returns (GetCommentsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
@@ -62,6 +66,31 @@ message GetRequest {
 
 message GetResponse {
   Data changeset = 1 [(buf.validate.field).required = true];
+}
+
+message GetWayReversalsRequest {
+  StandardPaginationRequest state = 1;
+  uint64 id = 2 [(buf.validate.field).uint64.gt = 0];
+  bool oneway_only = 3;
+}
+
+message GetWayReversalsResponse {
+  message Edit {
+    message Segment {
+      uint64 start = 1;
+      uint64 end = 2;
+      optional string oneway_before = 3;
+      optional string oneway_after = 4;
+    }
+
+    uint64 id = 1;
+    uint64 version = 2;
+    // The first non-degenerate segment in the new version. Absent for a missing predecessor.
+    optional Segment segment = 3;
+  }
+
+  StandardPaginationState state = 1 [(buf.validate.field).required = true];
+  repeated Edit edits = 2;
 }
 
 message GetCommentsRequest {
