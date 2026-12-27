@@ -163,13 +163,19 @@ export const exportMapImage = async (
     )
     ctx.scale(scale, scale)
     const xPos = exportCanvas.width / scale - boxWidth
-    const yPos = exportCanvas.height / scale - boxHeight
+    // Keep at least a fifth of the map visible on very shallow crops.
+    // Trim the vertical padding evenly without shrinking the text again.
+    const maxHeight =
+      (0.8 * exportCanvas.width * exportCanvas.height) / (boxWidth * scale * scale)
+    const height = Math.min(boxHeight, maxHeight)
+    const yPadding = padding - (boxHeight - height) / 2
+    const yPos = exportCanvas.height / scale - height
 
     ctx.fillStyle = "white"
-    ctx.fillRect(xPos, yPos, boxWidth, boxHeight)
+    ctx.fillRect(xPos, yPos, boxWidth, height)
     ctx.fillStyle = "black"
     for (const [i, line] of lines.entries()) {
-      ctx.fillText(line, xPos + padding, yPos + padding + i * lineHeight, textWidth)
+      ctx.fillText(line, xPos + padding, yPos + yPadding + i * lineHeight, textWidth)
     }
   }
 
