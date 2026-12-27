@@ -55,6 +55,7 @@ from app.queries.element_query import ElementQuery
 from app.queries.user_follow_query import UserFollowQuery
 from app.queries.user_query import UserQuery
 from app.queries.user_subscription_query import UserSubscriptionQuery
+from app.queries.way_reversal_query import WayReversalQuery
 from app.services.changeset_service import ChangesetCommentService
 from app.validators.unicode import normalize_display_name
 from speedup import element_id
@@ -155,7 +156,7 @@ class _Service(Service):
         if await ChangesetQuery.find_by_id(id) is None:
             raise_for.changeset_not_found(id)
 
-        rows, state = await ElementQuery.paginate_way_reversals(
+        rows, state = await WayReversalQuery.paginate(
             id, request.state, oneway_only=request.oneway_only
         )
         result = GetWayReversalsResponse(state=state)
