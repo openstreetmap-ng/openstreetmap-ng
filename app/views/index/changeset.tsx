@@ -327,6 +327,8 @@ const ChangesetSidebar = ({
 
   // Effect: Sync derived state
   useSignalEffect(() => {
+    // The router reuses this sidebar. A new visit should start with the overview.
+    if (diffId.peek() !== id.value) diffId.value = null
     const r = resource.value
     if (r.tag === "not-found") {
       setPageTitle(t("browse.not_found.title"))
