@@ -1,4 +1,7 @@
 from contextlib import asynccontextmanager
+from unittest.mock import patch
+
+from shapely import MultiLineString
 
 from app.db import db, db_fetchval
 from app.lib.geo.gps_tiles import GPS_MASTER_ZOOM
@@ -29,6 +32,32 @@ async def _seed(conn, ids: list[int], x: int, y: int):
         FROM generate_series(0, {GPS_MASTER_ZOOM} - 1) AS z
         ON CONFLICT (zoom, x, y) DO UPDATE SET count = gps_pixel_overview.count + EXCLUDED.count
     """)
+
+
+async def test_revisited_pixels_across_batches_count_once():
+    trace_id = TraceId(-10842)
+    segments = MultiLineString([[(0, 0), (1, 1)]])
+    batches = [[(42, 42), (43, 42)], [(42, 42), (43, 42)]]
+    async with _rollback_connection() as conn:
+        await conn.execute(t'CREATE TEMP TABLE gps_trace_index (LIKE public.gps_trace_index INCLUDING ALL)')
+        await conn.execute(t'CREATE TEMP TABLE gps_trace_pixel (LIKE public.gps_trace_pixel INCLUDING ALL)')
+        await conn.execute(t'CREATE TEMP TABLE gps_pixel (LIKE public.gps_pixel INCLUDING ALL)')
+        await conn.execute(t'CREATE TEMP TABLE gps_pixel_overview (LIKE public.gps_pixel_overview INCLUDING ALL)')
+        with (
+            patch('app.services.gps_tile_service.db_fetchval', side_effect=[segments, None]),
+            patch('app.services.gps_tile_service.gps_trace_pixel_batches', return_value=batches),
+        ):
+            await GPSTileService.insert(trace_id, conn)
+
+        # Adjacent even/odd pixels share one cell at every coarser zoom.
+        master = await conn.execute(t'SELECT x, y, count FROM gps_pixel ORDER BY x')
+        assert await master.fetchall() == [(42, 42, 1), (43, 42, 1)]
+        overview = await conn.execute(t'SELECT zoom, count FROM gps_pixel_overview ORDER BY zoom')
+        assert await overview.fetchall() == [(z, 2) for z in range(GPS_MASTER_ZOOM)]
+
+        await GPSTileService.delete(trace_id, conn)
+        assert not await db_fetchval(bool, t'SELECT EXISTS (SELECT FROM gps_pixel)', conn=conn)
+        assert not await db_fetchval(bool, t'SELECT EXISTS (SELECT FROM gps_pixel_overview)', conn=conn)
 
 
 async def test_delete_keeps_overlapping_contribution():
