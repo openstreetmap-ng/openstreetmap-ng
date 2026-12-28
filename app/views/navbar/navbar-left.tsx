@@ -127,6 +127,8 @@ const NavbarLeft = () => {
     const tooltip = new Tooltip(edit, {
       title: t("javascripts.edit_help"),
       placement: "bottom",
+      // A sideways fallback would cover the adjacent editor dropdown.
+      fallbackPlacements: ["top"],
       trigger: "manual",
       animation: false,
     })
