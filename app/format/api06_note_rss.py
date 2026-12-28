@@ -76,6 +76,8 @@ async def _encode_note(fe: FeedEntry, note: Note):
         fe.title(t('api.notes.rss.opened', place=place))
     elif note['closed_at'] is not None:
         fe.title(t('api.notes.rss.closed', place=place))
+    elif comments[-1]['event'] == 'reopened':
+        fe.title(t('api.notes.rss.reopened', place=place))
     else:
         fe.title(t('api.notes.rss.commented', place=place))
 

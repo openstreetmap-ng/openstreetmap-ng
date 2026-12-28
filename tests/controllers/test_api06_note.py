@@ -360,3 +360,35 @@ async def test_note_comment_exports(
     links = [item.findtext('link') for item in items]
     assert len(set(links)) == 2
     assert all(link and f'/note/{note_id}#c' in link for link in links)
+
+
+async def test_reopened_note_rss_title(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(NominatimQuery, 'reverse', AsyncMock(return_value=None))
+    client.headers['Authorization'] = 'User user1'
+    r = await client.post(
+        '/api/0.6/notes.json',
+        json={'lon': 12.345, 'lat': 34.567, 'text': 'Check the crossing'},
+    )
+    assert r.is_success, r.text
+    url = f'/api/0.6/notes/{r.json()["properties"]["id"]}'
+    r = await client.post(f'{url}/close.json')
+    assert r.is_success, r.text
+
+    # An empty reopen is still a distinct event from the next comment.
+    titles = []
+    for action, params in (('reopen', {}), ('comment', {'text': 'Checking #survey'})):
+        r = await client.post(f'{url}/{action}.json', params=params)
+        assert r.is_success, r.text
+        r = await client.get(f'{url}.rss')
+        assert r.is_success, r.text
+        title = etree.fromstring(r.content).findtext('channel/item/title')
+        assert title
+        r = await client.get(
+            '/api/0.6/notes/feed.rss', params={'bbox': '12.344,34.566,12.346,34.568'}
+        )
+        assert r.is_success, r.text
+        assert title == etree.fromstring(r.content).findtext('channel/item/title')
+        titles.append(title)
+    assert titles[0] != titles[1]
