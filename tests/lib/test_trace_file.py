@@ -9,3 +9,4 @@ async def test_trace_file_compression():
         == b'hello'
     )
     assert TraceFile.decompress_if_needed(result.data, StorageKey('test')) != b'hello'
+    assert await TraceFile.recompress(result.data) is None

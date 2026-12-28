@@ -1,4 +1,6 @@
 import logging
+from asyncio import Queue, QueueShutDown, TaskGroup
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import UploadFile
@@ -24,8 +26,26 @@ from app.models.proto.trace_types import Visibility
 from app.models.types import StorageKey, TraceId
 from app.queries.trace_query import TraceQuery
 
+_queue: Queue[tuple[TraceId, StorageKey]] | None = None
+
 
 class TraceService:
+    @staticmethod
+    @asynccontextmanager
+    async def context():
+        """One heavy compressor per process. Queue keys, never request bodies."""
+        global _queue
+        async with TaskGroup() as tg:
+            queue = _queue = Queue(maxsize=256)
+            tg.create_task(_process_queue(queue))
+            try:
+                yield
+            finally:
+                _queue = None
+                # Finish the current swap before the pool closes. Pending
+                # uploads already have a complete, readable storage frame.
+                queue.shutdown(immediate=True)
+
     @staticmethod
     async def upload(
         file: UploadFile | bytes,
@@ -111,12 +131,15 @@ class TraceService:
                         'visibility': trace_init['visibility'],
                     },
                 )
-                return trace_id
-
         except Exception:
             # Clean up trace file on error
             await TRACE_STORAGE.delete(trace_init['file_id'])
             raise
+
+        # The worker must never race the INSERT or its rollback.
+        if _queue is not None and not _queue.full():
+            _queue.put_nowait((trace_id, trace_init['file_id']))
+        return trace_id
 
     @staticmethod
     async def update(
@@ -172,7 +195,7 @@ class TraceService:
         async with db(True) as conn:
             file_id = await db_fetchval(
                 StorageKey,
-                t'SELECT file_id FROM trace WHERE id = {trace_id}',
+                t'SELECT file_id FROM trace WHERE id = {trace_id} FOR UPDATE',
                 conn=conn,
             )
             if file_id is None:
@@ -190,4 +213,46 @@ class TraceService:
             await audit('delete_trace', conn, extra={'id': trace_id})
 
         # After successful delete, also remove the file
+        await TRACE_STORAGE.delete(file_id)
+
+
+async def _process_queue(queue: Queue[tuple[TraceId, StorageKey]]):
+    while True:
+        try:
+            trace_id, file_id = await queue.get()
+        except QueueShutDown:
+            return
+        try:
+            await _recompress(trace_id, file_id)
+        except Exception:
+            logging.exception('Failed to recompress trace %d', trace_id)
+        finally:
+            queue.task_done()
+
+
+async def _recompress(trace_id: TraceId, file_id: StorageKey):
+    try:
+        data = await TRACE_STORAGE.load(file_id)
+    except FileNotFoundError:
+        return  # Deleted while waiting
+    result = await TraceFile.recompress(data)
+    if result is None:
+        return
+
+    new_id = await TRACE_STORAGE.save(result.data, result.suffix, result.metadata)
+    replaced = False
+    try:
+        async with db(True) as conn:
+            replaced = await db_update(
+                'trace',
+                {'file_id': new_id},
+                where={'id': trace_id, 'file_id': file_id},
+                conn=conn,
+            )
+    finally:
+        # A missed update or a statement failure leaves the candidate unused.
+        # If COMMIT itself fails its outcome can be unknown, so keep both keys.
+        if not replaced:
+            await TRACE_STORAGE.delete(new_id)
+    if replaced:
         await TRACE_STORAGE.delete(file_id)
