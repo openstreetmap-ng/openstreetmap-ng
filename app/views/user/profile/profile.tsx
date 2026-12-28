@@ -697,6 +697,7 @@ const GroupsSection = ({
             <div class="col-auto">
               <img
                 src={group.banner}
+                alt=""
                 draggable={false}
               />
             </div>
