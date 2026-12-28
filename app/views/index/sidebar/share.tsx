@@ -32,6 +32,8 @@ const SHARE_FORMATS = [
   { mimeType: "image/jpeg", suffix: ".jpg", label: "JPEG" },
   { mimeType: "image/png", suffix: ".png", label: "PNG" },
   { mimeType: "image/webp", suffix: ".webp", label: "WebP" },
+  { mimeType: "image/svg+xml", suffix: ".svg", label: "SVG" },
+  { mimeType: "application/pdf", suffix: ".pdf", label: "PDF" },
 ] as const
 
 let urlMarker: Marker | null = null
@@ -82,11 +84,6 @@ export const ShareSidebar = ({ close }: { close: () => void }) => {
   // serves both as the "is the marker enabled" discriminator and the position
   // payload, avoiding a redundant boolean shadow.
   const shareMarkerLngLat = useSignal<LngLat | null>(null)
-
-  const shareExportFileSuffix = useComputed(
-    () =>
-      SHARE_FORMATS.find((f) => f.mimeType === shareExportFormatStorage.value)!.suffix,
-  )
 
   const shareMapState = useComputed(() => {
     const view = shareView.value
@@ -192,6 +189,10 @@ export const ShareSidebar = ({ close }: { close: () => void }) => {
         shareMarkerLngLat.peek(),
         withAttribution.value,
       )
+      // The selected format can change during export, and browsers may
+      // fall back to PNG for unsupported raster types.
+      const format = SHARE_FORMATS.find((f) => f.mimeType === blob.type)
+      if (!format) throw new Error(`Unexpected map format: ${blob.type}`)
       const url = URL.createObjectURL(blob)
 
       const now = new Date()
@@ -199,7 +200,7 @@ export const ShareSidebar = ({ close }: { close: () => void }) => {
 
       const a = document.createElement("a")
       a.href = url
-      a.download = `Map ${date}${shareExportFileSuffix.value}`
+      a.download = `Map ${date}${format.suffix}`
       a.click()
       URL.revokeObjectURL(url)
     } finally {

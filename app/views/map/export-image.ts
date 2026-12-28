@@ -6,6 +6,7 @@ import type {
   Map as MaplibreMap,
 } from "maplibre-gl"
 import { boundsIntersect, boundsIntersection } from "./bounds"
+import { encodeMapImage } from "./encode-image"
 import { loadMapImage } from "./image"
 import {
   addMapLayer,
@@ -32,9 +33,6 @@ layersConfig.set(LAYER_ID, {
   },
   priority: 200,
 })
-
-// https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/toBlob#quality
-const IMAGE_QUALITY = 0.98
 
 export const exportMapImage = async (
   mimeType: string,
@@ -117,40 +115,11 @@ export const exportMapImage = async (
     )
     exportCanvas = trimCanvas
   }
-  if (attribution) {
-    const attributionText = `© ${t("javascripts.map.openstreetmap_contributors")}`
-    const fontSize = Math.round(window.devicePixelRatio * 16)
-
-    const ctx = exportCanvas.getContext("2d", { alpha: false })!
-    ctx.font = `500 ${fontSize}px sans-serif`
-    ctx.textAlign = "left"
-    ctx.textBaseline = "top"
-
-    const textMetrics = ctx.measureText(attributionText)
-    const textWidth = textMetrics.width
-    const textHeight = fontSize * 0.9
-
-    const padding = Math.round(window.devicePixelRatio * 10)
-    const xPos = exportCanvas.width - textWidth - padding * 2
-    const yPos = exportCanvas.height - textHeight - padding * 2
-
-    ctx.fillStyle = "white"
-    ctx.fillRect(xPos, yPos, textWidth + padding * 2, textHeight + padding * 2)
-    ctx.fillStyle = "black"
-    ctx.fillText(attributionText, xPos + padding, yPos + padding, textWidth)
-  }
-
-  // Export the canvas to an image
-  return new Promise<Blob>((resolve, reject) => {
-    exportCanvas.toBlob(
-      (blob) => {
-        if (blob) resolve(blob)
-        else reject(new Error("Failed to export the map image"))
-      },
-      mimeType,
-      IMAGE_QUALITY,
-    )
-  })
+  return encodeMapImage(
+    exportCanvas,
+    mimeType,
+    attribution ? `© ${t("javascripts.map.openstreetmap_contributors")}` : "",
+  )
 }
 
 /** Calculate the offsets for trimming the exported image */
