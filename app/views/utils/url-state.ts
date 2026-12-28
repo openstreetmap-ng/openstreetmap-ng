@@ -6,10 +6,13 @@ export type UrlUpdateMode = "replace" | "push"
 
 const currentUrl = signal(new URL(window.location.href))
 
-window.addEventListener(
-  "popstate",
-  () => (currentUrl.value = new URL(window.location.href)),
-)
+// History API writes do not dispatch popstate. The index router also calls
+// this after a navigation so URL-backed controls read the new path and query.
+export const syncCurrentUrl = () => {
+  currentUrl.value = new URL(window.location.href)
+}
+
+window.addEventListener("popstate", syncCurrentUrl)
 
 export const currentUrlSignal: ReadonlySignal<URL> = currentUrl
 

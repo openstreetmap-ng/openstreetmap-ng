@@ -42,9 +42,18 @@ message GetResponse {
 }
 
 message GetHistoryRequest {
+  option (buf.validate.message).cel_expression = "!has(this.state) || !has(this.state.state) || this.state.state.page_size == (has(this.page_size) ? this.page_size : 10u)";
+
   StandardPaginationRequest state = 1;
   ElementRef element = 2 [(buf.validate.field).required = true];
   bool tags_diff = 3;
+  optional uint32 page_size = 4 [(buf.validate.field).uint32 = {
+    in: [
+      10,
+      25,
+      50
+    ]
+  }];
 }
 
 message GetHistoryResponse {

@@ -8,6 +8,7 @@ import { trimEndBy } from "@std/text/unstable-trim-by"
 import { isUnmodifiedLeftClick } from "@utils/dom-helpers"
 import { getPathParamSpecificity, type QuerySchema } from "@utils/path-codecs"
 import { defineQueryContract, type QueryContract } from "@utils/query-contract"
+import { syncCurrentUrl } from "@utils/url-state"
 import { qsParseAll } from "@utils/query-string"
 import { unquotePlus } from "@utils/url-helpers"
 import { z } from "@zod/zod/mini"
@@ -471,7 +472,10 @@ const setPath = (
   else history.replaceState(null, "", newPath + hash)
   if (oldHash !== hash) dispatchHashChange(oldURL, location.href)
   loadReason = reason
-  currentPath.value = newPath
+  batch(() => {
+    currentPath.value = newPath
+    syncCurrentUrl()
+  })
   return true
 }
 
