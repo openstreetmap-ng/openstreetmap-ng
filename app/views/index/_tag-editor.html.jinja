@@ -1,0 +1,44 @@
+<template id="element-tag-editor">
+  <form method="post" autocomplete="off">
+    <input type="hidden" name="version" />
+    <p id="tag-editor-help" class="form-text mt-0 mb-2">
+      {{ t('element.tag_editor_help') }}
+    </p>
+    <div class="vstack gap-1">
+      <input
+        type="text"
+        name="tag"
+        class="form-control form-control-sm font-monospace"
+        list="element-tag-suggestions"
+        aria-label="{{ t('element.tag_entry') }}"
+        aria-describedby="tag-editor-help"
+        autocapitalize="off"
+        spellcheck="false"
+        dir="auto"
+      />
+    </div>
+    <datalist id="element-tag-suggestions"></datalist>
+    <button type="button" class="btn btn-link btn-sm px-0">
+      <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>{{ t('element.tag_add') }}
+    </button>
+    <label class="form-label d-block mt-1">
+      {{ t('action.comment') }}
+      <input
+        name="comment"
+        type="text"
+        class="form-control form-control-sm mt-1"
+        required
+        pattern=".*\S.*"
+        dir="auto"
+      />
+    </label>
+    <div class="d-flex flex-wrap justify-content-end gap-2 mt-3">
+      <button type="reset" class="btn btn-outline-secondary btn-sm">
+        {{ t('element.tag_discard') }}
+      </button>
+      <button type="submit" class="btn btn-primary btn-sm">
+        {{ t('action.submit') }}
+      </button>
+    </div>
+  </form>
+</template>

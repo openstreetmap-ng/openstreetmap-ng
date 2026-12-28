@@ -47,6 +47,15 @@ changesets_history:
   changesets_above: Changesets above
   changesets_below: Changesets below
 element:
+  tag_edit: Edit text
+  tag_editor_help: Enter one key=value per row. Clear a row to remove the tag.
+  tag_entry: Tag in key=value format
+  tag_add: Add tag
+  tag_discard: Discard
+  tag_invalid: Enter a key and a value separated by an equals sign.
+  tag_duplicate: Use each key only once.
+  tag_too_long: A key can have up to {{key_length}} characters and a value up to {{value_length}}.
+  tag_limit: This set of tags exceeds the size limit.
   tags_diff_mode: Tags diff mode
   highlight_changed_tags_between_versions: Highlight changed tags between versions
 note:

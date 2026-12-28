@@ -3,6 +3,7 @@ import { PageOrder, StandardPaginationNav } from "@components/standard-paginatio
 import { Tags } from "@components/tags"
 import { UserLink } from "@components/user-link"
 import { SidebarContent, SidebarHeader, useSidebar } from "@index/_action-sidebar"
+import { EditableTags } from "@index/_tag-editor"
 import { defineRoute } from "@index/router"
 import { type FocusLayerPaint, focusObjects } from "@map/layers/focus-layer"
 import { convertRenderElementsData } from "@map/render-objects"
@@ -20,7 +21,7 @@ import {
 } from "@proto/element_pb"
 import { type ElementIconValid, ElementType } from "@proto/shared_pb"
 import { setPageTitle } from "@runtime/title"
-import { API_URL } from "@utils/config"
+import { API_URL, isLoggedIn } from "@utils/config"
 import { pathParam } from "@utils/path-codecs"
 import { t } from "i18next"
 import type { Map as MaplibreMap } from "maplibre-gl"
@@ -348,7 +349,20 @@ const ElementSidebar = ({
                 />
               )}
 
-              <Tags tags={d.tags} />
+              {isLoggedIn &&
+              version.value === undefined &&
+              resource.value.tag === "ready" &&
+              d.visible &&
+              !d.nextVersion ? (
+                <EditableTags
+                  key={`${type.value}/${id.value}/${d.ref.version}`}
+                  path={`/${type.value}/${id.value}`}
+                  version={d.ref.version}
+                  tags={d.tags}
+                />
+              ) : (
+                <Tags tags={d.tags} />
+              )}
 
               {hasRelations && (
                 <div class="elements mt-3">

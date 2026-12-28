@@ -13,6 +13,9 @@
 {% endblock %}
 {% block body_class %}map-body{% endblock %}
 {% block body %}
+  {% if user %}
+    {% include 'index/_tag-editor' %}
+  {% endif %}
   <div
     id="IndexRoot"
     class="main-map-container"
