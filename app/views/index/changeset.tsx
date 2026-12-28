@@ -5,6 +5,7 @@ import { PageOrder, StandardPagination } from "@components/standard-pagination"
 import { Tags } from "@components/tags"
 import { UserLink } from "@components/user-link"
 import { SidebarContent, SidebarHeader, useSidebar } from "@index/_action-sidebar"
+import { ChangesetDiff, type DiffPreview, focusDiff } from "@index/changeset-diff"
 import { ElementsListRow, ElementsSection, getElementTypeLabel } from "@index/element"
 import { defineRoute } from "@index/router"
 import { makeBoundsMinimumSize } from "@map/bounds"
@@ -313,6 +314,8 @@ const ChangesetSidebar = ({
   map: MaplibreMap
   id: ReadonlySignal<bigint>
 }) => {
+  const diffId = useSignal<bigint | null>(null)
+  const preview = useSignal<DiffPreview | null>(null)
   const isSubscribed = useSignal(false)
   const preloadedComments = useSignal<GetCommentsResponseValid | null>(null)
 
@@ -349,6 +352,11 @@ const ChangesetSidebar = ({
 
   // Effect: Map focus
   useDisposeSignalEffect((scope) => {
+    if (diffId.value === id.value && data.value) {
+      if (preview.value) focusDiff(map, preview.value)
+      scope.defer(() => focusObjects(map))
+      return
+    }
     if (!data.value?.bounds.length) return
 
     scope.defer(() => focusObjects(map))
@@ -374,6 +382,26 @@ const ChangesetSidebar = ({
                 {t("browse.in_changeset")}: {d.id}
               </h2>
             </SidebarHeader>
+
+            {(d.nodes.length > 0 || d.ways.length > 0 || d.relations.length > 0) && (
+              <button
+                class="btn btn-sm btn-outline-primary mb-2"
+                type="button"
+                aria-expanded={diffId.value === d.id}
+                onClick={() => (diffId.value = diffId.value === d.id ? null : d.id)}
+              >
+                {diffId.value === d.id
+                  ? t("changeset.close_diff")
+                  : t("changeset.open_diff")}
+              </button>
+            )}
+            {diffId.value === d.id && (
+              <ChangesetDiff
+                key={d.id}
+                data={d}
+                preview={preview}
+              />
+            )}
 
             <ChangesetHeader data={d} />
             <Tags tags={d.tags} />
