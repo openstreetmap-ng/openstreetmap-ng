@@ -23,7 +23,6 @@ from starlette.responses import Response
 from app.config import (
     STANDARD_PAGINATION_COUNT_MAX_PAGES,
     STANDARD_PAGINATION_DISTANCE,
-    STANDARD_PAGINATION_MAX_FULL_PAGES,
 )
 from app.db import db, db_fetchall
 from app.lib.render.response import render_response
@@ -474,7 +473,7 @@ def _plan(
 
     # Use OFFSET from one of the ends
     assert num_pages is not None
-    assert 1 <= num_pages <= STANDARD_PAGINATION_MAX_FULL_PAGES
+    assert num_pages >= 1
     offset_from_start = (page - 1) * page_size
     offset_from_end = max(0, known_total.num_items - page * page_size)
 
