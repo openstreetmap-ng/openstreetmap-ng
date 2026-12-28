@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">OpenStreetMap-NG Founders</title>
+  <style>
+    svg { color: #007857 }
+    @media (prefers-color-scheme: dark) { svg { color: #6cddb1 } }
+  </style>
+  <g fill="currentColor">
+    <!-- Folded sheet with the NG letters cut out of the paper. -->
+    <path fill-rule="evenodd" d="
+      M5 14 40 22 40 37 44 38 44 22 80 12 91 15 79 27 75 42 90 38 109 19 123 22
+      119 59 123 116 87 108 86 95 82 94 83 108 47 119 46 95 42 94 43 119 5 110 9 61Z
+      M20 87V46H31L48 69V46H59V87H49L31 63V87Z
+      M108 54 100 61A12.5 12.5 0 1 0 99 75V73H87V64H110V68
+      C110 81 101 89 88 89A23 22 0 1 1 108 54Z"/>
+    <!-- First edit. -->
+    <path d="M81 36 83 28 90 35Z M85 26 103 8 110 15 92 33Z
+             M105 6 108 3Q111 0 114 3L115 4Q118 7 115 10L112 13Z"/>
+  </g>
+</svg>
