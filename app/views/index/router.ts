@@ -8,7 +8,7 @@ import { trimEndBy } from "@std/text/unstable-trim-by"
 import { isUnmodifiedLeftClick } from "@utils/dom-helpers"
 import { getPathParamSpecificity, type QuerySchema } from "@utils/path-codecs"
 import { defineQueryContract, type QueryContract } from "@utils/query-contract"
-import { qsParseAll } from "@utils/query-string"
+import { qsEncode, qsParseAll } from "@utils/query-string"
 import { unquotePlus } from "@utils/url-helpers"
 import { z } from "@zod/zod/mini"
 import type { Map as MaplibreMap } from "maplibre-gl"
@@ -511,6 +511,13 @@ export function routerReplace<R extends CompiledRouteDef<any, any>>(
   const path = routerHrefImpl(route, input)
   console.debug("IndexRouter: Replace", route.id, "->", path)
   assert(setPath("replace", path), `No route found for path: ${path}`)
+}
+
+/** Consume a one-shot query parameter without leaving the router's path stale. */
+export const routerRemoveQueryParam = (key: string) => {
+  const { pathname, queryParams } = activeCtx.peek()
+  const path = pathname + qsEncode({ ...queryParams, [key]: undefined })
+  setPath("replace", path, { reason: "sync" })
 }
 
 export const configureRouter = (routeDefs: AnyRouteDef[]) => {

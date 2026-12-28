@@ -1,11 +1,17 @@
 import { RemoteEditButton } from "@index/remote-edit"
-import { routerRemoteEditTarget } from "@index/router"
-import { useSignalEffect } from "@preact/signals"
+import {
+  routerCtx,
+  routerRemoteEditTarget,
+  routerRemoveQueryParam,
+  routerRoute,
+} from "@index/router"
+import { computed, useSignalEffect } from "@preact/signals"
 import { assertNever } from "@std/assert/unstable-never"
-import { useDisposeEffect } from "@utils/dispose-scope"
+import { isLoggedIn } from "@utils/config"
+import { useDisposeEffect, useDisposeSignalEffect } from "@utils/dispose-scope"
 import { type Editor, preferredEditorStorage } from "@utils/local-storage"
 import { qsEncode } from "@utils/query-string"
-import { Dropdown, Tooltip } from "bootstrap"
+import { Collapse, Dropdown, Tooltip } from "bootstrap"
 import { t } from "i18next"
 import { render } from "preact"
 import { useEffect, useRef } from "preact/hooks"
@@ -50,7 +56,15 @@ const EditorImg = ({
   )
 }
 
+const showEditHelp = computed(
+  () =>
+    isLoggedIn &&
+    routerRoute.value !== null &&
+    routerCtx.value.queryParams.edit_help?.at(-1) === "1",
+)
+
 const NavbarLeft = () => {
+  const editRef = useRef<HTMLAnchorElement>(null)
   const dropdownRootRef = useRef<HTMLDivElement>(null)
   const dropdownToggleRef = useRef<HTMLButtonElement>(null)
   const dropdownRef = useRef<Dropdown>(null)
@@ -95,14 +109,64 @@ const NavbarLeft = () => {
     })
   }, [])
 
-  // Effect: toggle tooltip based when edit is disabled/enabled
+  // Keep the zoom hint from covering the tutorial.
   useSignalEffect(() => {
     const tooltip = tooltipRef.current!
-    if (editDisabled.value) {
+    if (editDisabled.value && !showEditHelp.value) {
       tooltip.enable()
     } else {
       tooltip.disable()
       tooltip.hide()
+    }
+  })
+
+  useDisposeSignalEffect((scope) => {
+    if (!showEditHelp.value) return
+
+    const edit = editRef.current!
+    const tooltip = new Tooltip(edit, {
+      title: t("javascripts.edit_help"),
+      placement: "bottom",
+      trigger: "manual",
+      animation: false,
+    })
+    const dismiss = () => routerRemoveQueryParam("edit_help")
+    scope.dom(document.body, "click", dismiss)
+    scope.dom(document, "keydown", (e) => {
+      if (e.key === "Escape") dismiss()
+    })
+
+    // On small screens wait for the Edit button to be visible before positioning.
+    const panel = edit.closest<HTMLElement>(".navbar-collapse")!
+    const transitioning = panel.classList.contains("collapsing")
+    if (transitioning || getComputedStyle(panel).display === "none") {
+      const collapse = Collapse.getOrCreateInstance(panel, { toggle: false })
+      scope.dom(panel, "shown.bs.collapse", () => tooltip.show(), { once: true })
+      const expand = () => {
+        // Bootstrap ignores hide() during expansion. Finish a pending dismissal
+        // only if the user hasn't already started a new tutorial.
+        panel.addEventListener(
+          "shown.bs.collapse",
+          () => {
+            if (scope.signal.aborted && !showEditHelp.peek()) collapse.hide()
+          },
+          { once: true },
+        )
+        collapse.show()
+      }
+      if (transitioning) {
+        scope.dom(panel, "hidden.bs.collapse", expand, { once: true })
+      } else expand()
+      scope.defer(() => {
+        if (!panel.querySelector(".dropdown-menu.show")) collapse.hide()
+      })
+    } else {
+      tooltip.show()
+    }
+
+    return () => {
+      tooltip.hide()
+      tooltip.dispose()
     }
   })
 
@@ -122,6 +186,7 @@ const NavbarLeft = () => {
         ref={dropdownRootRef}
       >
         <a
+          ref={editRef}
           class={`btn edit-link default ${disabled ? "disabled" : ""}`}
           href={!disabled ? buildEditHref(preferredEditorStorage.value) : undefined}
           aria-disabled={disabled}
@@ -200,6 +265,9 @@ const NavbarLeft = () => {
             </>
           )}
         </div>
+        <output class="visually-hidden">
+          {showEditHelp.value && t("javascripts.edit_help")}
+        </output>
       </div>
 
       <a
