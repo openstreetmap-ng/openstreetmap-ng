@@ -52,6 +52,11 @@ def test_haversine_distance(p1, p2, expected_meters):
     assert math.isclose(haversine_distance(p1, p2), expected_meters, rel_tol=1e-9)
 
 
+def test_haversine_distance_antipodes():
+    distance = haversine_distance(Point(0, 2.5), Point(180, -2.5))
+    assert math.isclose(distance, math.pi * _EARTH_RADIUS_METERS, abs_tol=0.25)
+
+
 @pytest.mark.parametrize(
     ('s', 'expected'),
     [
