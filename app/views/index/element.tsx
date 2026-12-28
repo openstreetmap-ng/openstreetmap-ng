@@ -20,7 +20,7 @@ import {
 } from "@proto/element_pb"
 import { type ElementIconValid, ElementType } from "@proto/shared_pb"
 import { setPageTitle } from "@runtime/title"
-import { API_URL } from "@utils/config"
+import { API_URL, ENV } from "@utils/config"
 import { pathParam } from "@utils/path-codecs"
 import { t } from "i18next"
 import type { Map as MaplibreMap } from "maplibre-gl"
@@ -209,6 +209,44 @@ export const ElementLocation = ({
   </p>
 )
 
+// Relatify resolves IDs against the live OpenStreetMap database.
+const CAN_OPEN_RELATIFY =
+  ENV === "prod" &&
+  [
+    "https://api.openstreetmap.org",
+    "https://www.openstreetmap.org",
+    "https://openstreetmap.org",
+  ].includes(API_URL)
+
+const RelatifyLink = ({ data }: { data: DataValid }) => {
+  const { ref, tags } = data
+  if (
+    !CAN_OPEN_RELATIFY ||
+    ref.type !== ElementType.relation ||
+    !data.visible ||
+    data.nextVersion ||
+    tags.type !== "route" ||
+    tags["public_transport:version"] !== "2" ||
+    (tags.route !== "bus" && tags.route !== "tram" && tags.route !== "trolleybus")
+  )
+    return null
+
+  return (
+    <a
+      class="d-inline-block mt-2 text-break"
+      href={`https://relatify.monicz.dev/?relation=${ref.id}&load=1`}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {t("element.edit_route_in_relatify")}
+      <i
+        class="bi bi-box-arrow-up-right ms-2"
+        aria-hidden="true"
+      />
+    </a>
+  )
+}
+
 const ElementHistoryLinks = ({ data }: { data: DataValid }) => {
   const { type, id, version } = data.ref
   const typeText = getElementTypeSlug(type)
@@ -349,6 +387,9 @@ const ElementSidebar = ({
               )}
 
               <Tags tags={d.tags} />
+              {version.value === undefined && resource.value.tag === "ready" && (
+                <RelatifyLink data={d} />
+              )}
 
               {hasRelations && (
                 <div class="elements mt-3">
