@@ -599,9 +599,8 @@ USER_DESCRIPTION_MAX_LENGTH: int = _proto_validate(
 USER_MAX_SOCIALS: int = _proto_validate(
     settings_pb2.UpdateSocialsRequest, 'socials.repeated.max_items'
 )
-REQUEST_BODY_MAX_SIZE = max(TRACE_FILE_UPLOAD_MAX_SIZE, XML_PARSE_MAX_SIZE) + _ByteSize(
-    '8 KiB'
-)
+REQUEST_PAYLOAD_MAX_SIZE = max(TRACE_FILE_UPLOAD_MAX_SIZE, XML_PARSE_MAX_SIZE)
+REQUEST_BODY_MAX_SIZE = REQUEST_PAYLOAD_MAX_SIZE + _ByteSize('8 KiB')
 
 # -------------------- Logging configuration --------------------
 

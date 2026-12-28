@@ -59,6 +59,11 @@
   .background-form {
     overflow: hidden;
 
+    // Keep the dismissible alert above the absolutely positioned banner.
+    > .form-feedback {
+      z-index: 1;
+    }
+
     img.background {
       @extend .bg-body;
 
@@ -93,6 +98,13 @@
     position: absolute;
     top: unset;
     bottom: -0.75rem;
+
+    > .form-feedback {
+      position: absolute;
+      top: 100%;
+      z-index: 1;
+      width: min(20rem, 90vw);
+    }
 
     img.avatar {
       font-size: min(5rem + 2.5vw, 8rem);

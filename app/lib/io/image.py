@@ -1,7 +1,7 @@
 import logging
 import warnings
 from asyncio import Lock, to_thread
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager, nullcontext
 from functools import partial
 from io import BytesIO
 from pathlib import Path
@@ -10,8 +10,8 @@ from typing import TYPE_CHECKING, Literal, NamedTuple, TypeAlias, overload
 import cython
 from blurhash_rs import blurhash_encode
 from PIL import ImageOps, ImageSequence
+from PIL.Image import DecompressionBombError, DecompressionBombWarning, Resampling
 from PIL.Image import Image as PILImage
-from PIL.Image import Resampling
 from PIL.Image import open as open_image
 from sizestr import sizestr
 
@@ -30,6 +30,7 @@ from app.config import (
     IMAGE_PROXY_RECOMPRESS_QUALITY,
 )
 from app.exceptions.context import raise_for
+from app.lib.standard.feedback import StandardFeedback
 from app.models.types import NoteId, StorageKey, UserId
 
 if TYPE_CHECKING:
@@ -39,8 +40,6 @@ if cython.compiled:
     from cython.cimports.libc.math import sqrt
 else:
     from math import sqrt
-
-# TODO: test 200MP file
 
 
 class _Animation(NamedTuple):
@@ -199,6 +198,20 @@ async def _get_pipeline():
         yield _PIPE
 
 
+@contextmanager
+def _upload_decode_errors():
+    # Translation imports the user model, which imports this module.
+    from app.lib.text.translation import t  # noqa: PLC0415
+
+    try:
+        with warnings.catch_warnings(action='error', category=DecompressionBombWarning):
+            yield
+    except (DecompressionBombWarning, DecompressionBombError) as exc:
+        StandardFeedback.raise_error(None, t('validation.image_too_large'), exc=exc)
+    except (OSError, ValueError, SyntaxError, EOFError) as exc:
+        StandardFeedback.raise_error(None, t('validation.invalid_image'), exc=exc)
+
+
 @overload
 async def _normalize_image(
     data: bytes,
@@ -242,14 +255,17 @@ async def _normalize_image(
     - Megapixels: downscale
     - File size: reduce quality
     """
-    img = open_image(BytesIO(data))
-    ImageOps.exif_transpose(img, in_place=True)
-
-    # normalize shape ratio
     img_width: cython.size_t
     img_height: cython.size_t
-    img_width, img_height = img.size
+    # Only the proxy requests the decoded image and handles its own failures.
+    # Pillow loads pixels lazily during EXIF handling and frame iteration.
+    with nullcontext() if return_img else _upload_decode_errors():
+        img = open_image(BytesIO(data))
+        ImageOps.exif_transpose(img, in_place=True)
+        img_width, img_height = img.size
+        animation = _extract_animation(img)
 
+    # normalize shape ratio
     crop_box: tuple[int, int, int, int] | None = None
     resize_to: tuple[int, int] | None = None
 
@@ -289,8 +305,6 @@ async def _normalize_image(
             img_width = max(1, int(img_width / mp_ratio))
             img_height = max(1, int(img_height / mp_ratio))
             resize_to = (img_width, img_height)
-
-    animation = _extract_animation(img)
 
     if resize_to is None and crop_box is None:
         pass
