@@ -1,4 +1,3 @@
-from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Literal
 
@@ -11,7 +10,7 @@ from app.models.db.note import Note
 from app.models.db.note_comment import NoteComment
 from app.models.db.user import user_is_moderator
 from app.models.proto.note_types import GetCommentsResponse_Comment_Event
-from app.models.types import NoteId, UserId
+from app.models.types import NoteCommentId, NoteId, UserId
 
 
 class NoteQuery:
@@ -162,46 +161,30 @@ class NoteQuery:
             limit=limit,
         )
 
-    @staticmethod
-    async def resolve_legacy_note(comments: list[NoteComment]) -> None:
-        """Resolve legacy note fields for the given comments."""
-        if not comments:
-            return
-
-        id_map = defaultdict[NoteId, list[NoteComment]](list)
-        for comment in comments:
-            id_map[comment['note_id']].append(comment)
-
-        notes = await NoteQuery.find(note_ids=list(id_map), limit=len(id_map))
-        for note in notes:
-            for comment in id_map[note['id']]:
-                comment['legacy_note'] = note
-
 
 # === Note Comments ===
 
 
 class NoteCommentQuery:
     @staticmethod
-    async def legacy_find(
+    async def legacy_feed_ids(
         *,
         geometry: BaseGeometry | None = None,
         limit: int | None = None,
-    ) -> list[NoteComment]:
-        """Find note comments by query."""
+    ) -> list[tuple[NoteCommentId, NoteId]]:
+        """Select (comment id, note id) pairs for the latest RSS events."""
         where = t_and(
             # Only show hidden notes to moderators
             t'note.hidden_at IS NULL' if not user_is_moderator(auth_user()) else None,
             t'note.point && {geometry}' if geometry is not None else None,
         )
 
-        return await db_fetchall(
-            NoteComment,
+        return await db_fetchrows(
             t"""
-                SELECT * FROM note_comment
+                SELECT note_comment.id, note_id FROM note_comment
                 JOIN note ON note_id = note.id
                 WHERE {where:q}
-                ORDER BY id DESC
+                ORDER BY note_comment.id DESC
             """,
             limit=limit,
         )

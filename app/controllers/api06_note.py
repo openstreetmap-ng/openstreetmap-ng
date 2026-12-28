@@ -163,14 +163,29 @@ async def get_feed(
     else:
         geometry = None
 
-    comments = await NoteCommentQuery.legacy_find(
+    events = await NoteCommentQuery.legacy_feed_ids(
         geometry=geometry,
         limit=NOTE_QUERY_DEFAULT_LIMIT,
     )
 
-    async with TaskGroup() as tg:
-        tg.create_task(_resolve_comments_full(comments))
-        tg.create_task(NoteQuery.resolve_legacy_note(comments))
+    # The limit applies to feed entries, not to the history shown in each entry.
+    note_ids = list({note_id for _, note_id in events})
+    notes = (
+        await NoteQuery.find(note_ids=note_ids, limit=len(note_ids)) if note_ids else []
+    )
+    await _resolve_comments_full(notes)
+
+    # Preserve event order and skip notes no longer visible on the second read.
+    by_id = {
+        comment['id']: (comment, note)
+        for note in notes
+        for comment in note['comments']  # pyright: ignore [reportTypedDictNotRequiredAccess]
+    }
+    comments: list[NoteComment] = []
+    for comment_id, _ in events:
+        if comment_id in by_id:
+            comment, note = by_id[comment_id]
+            comments.append({**comment, 'legacy_note': note})
 
     fg = FeedGenerator()
     fg.link(href=str(request.url), rel='self')
@@ -321,18 +336,11 @@ async def query_notes2(
     return Format06.encode_notes(notes)
 
 
-async def _resolve_comments_full(
-    notes_or_comments: list[Note] | list[NoteComment],
-):
+async def _resolve_comments_full(notes: list[Note]):
     """Resolve note comments, their rich text and users."""
-    if not notes_or_comments:
+    comments = await NoteCommentQuery.resolve_comments(notes, per_note_limit=None)
+    if not comments:
         return
-
-    if 'body' not in notes_or_comments[0]:
-        notes: list[Note] = notes_or_comments  # type: ignore
-        comments = await NoteCommentQuery.resolve_comments(notes, per_note_limit=None)
-    else:
-        comments: list[NoteComment] = notes_or_comments  # type: ignore
 
     async with TaskGroup() as tg:
         tg.create_task(UserQuery.resolve_users(comments))  # TODO: user is optional
