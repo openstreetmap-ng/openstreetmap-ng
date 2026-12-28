@@ -389,6 +389,33 @@ const LAYER_TYPE_FILTERS: Partial<Record<LayerType, FilterSpecification>> = {
   symbol: ["==", ["geometry-type"], "Point"],
 }
 
+// Liberty and aerial can arrive in either order (e.g. restoring layers=AL).
+// Keep roads and symbols above the imagery and area fills underneath it.
+const orderLibertyImagery = (map: MaplibreMap, enabled: boolean) => {
+  const { layers } = layersConfig.get(LIBERTY_LAYER_ID)!.vectorStyle!
+  const firstRoad = layers.findIndex(
+    (layer) => layer.type === "line" && layer["source-layer"] === "transportation",
+  )
+  if (firstRoad === -1) return
+  const layerId = (layer: LayerSpecification) =>
+    getExtendedLayerId(LIBERTY_LAYER_ID, layer.id as LayerType)
+  const anchor = layerId(layers[firstRoad]!)
+  if (!map.getLayer(anchor)) return
+
+  if (enabled) map.moveLayer(AERIAL_LAYER_ID, anchor)
+  // Some fills occur after the roads. Walk backwards so consecutive fills
+  // retain their order and can be restored before their original successor.
+  let before: string = AERIAL_LAYER_ID
+  for (let i = layers.length - 1; i > firstRoad; i--) {
+    const layer = layers[i]!
+    if (layer.type !== "fill" && layer.type !== "fill-extrusion") continue
+    const id = layerId(layer)
+    const next = layers[i + 1]
+    map.moveLayer(id, enabled ? before : next && layerId(next))
+    before = id
+  }
+}
+
 export const addMapLayer = (
   map: MaplibreMap,
   layerId: LayerId,
@@ -501,6 +528,12 @@ export const addMapLayer = (
     }
   }
 
+  if (
+    layerId === AERIAL_LAYER_ID ||
+    (layerId === LIBERTY_LAYER_ID && map.getLayer(AERIAL_LAYER_ID))
+  )
+    orderLibertyImagery(map, true)
+
   if (triggerEvent) {
     batch(() => {
       for (const handler of layerEventHandlers.values()) {
@@ -525,6 +558,7 @@ export const removeMapLayer = (
   }
   if (removed) {
     const config = layersConfig.get(layerId)!
+    if (layerId === AERIAL_LAYER_ID) orderLibertyImagery(map, false)
 
     if (config.specification.type === "vector") {
       const vectorStyle = config.vectorStyle!
