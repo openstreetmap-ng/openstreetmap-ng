@@ -13,7 +13,9 @@ export const useInboxSelection = (inbox: boolean, onRead: (id: bigint) => void) 
   const busy = useSignal(false)
   const failed = useSignal(false)
   const anchorRef = useRef<bigint | null>(null)
-  const lifetimeRef = useRef<AbortSignal | null>(null)
+  const lifetimeRef = useRef<{ signal: AbortSignal; inbox: boolean } | null>(null)
+  // A cancelled queue can still have one read awaiting confirmation.
+  const pendingRef = useRef(new Map<AbortSignal, bigint>())
 
   const clear = () => {
     selected.value = new Map()
@@ -23,7 +25,7 @@ export const useInboxSelection = (inbox: boolean, onRead: (id: bigint) => void) 
 
   useDisposeLayoutEffect(
     (scope) => {
-      lifetimeRef.current = scope.signal
+      lifetimeRef.current = { signal: scope.signal, inbox }
       busy.value = false
       clear()
     },
@@ -56,6 +58,12 @@ export const useInboxSelection = (inbox: boolean, onRead: (id: bigint) => void) 
   }
 
   const sync = (id: bigint, unread?: boolean) => {
+    // A newer explicit unread must outlive earlier reads, even across pages.
+    if (unread) {
+      for (const [signal, pendingId] of pendingRef.current) {
+        if (pendingId === id) pendingRef.current.delete(signal)
+      }
+    }
     if (!selected.peek().has(id)) return
     const next = new Map(selected.peek())
     if (unread === undefined) next.delete(id)
@@ -74,7 +82,7 @@ export const useInboxSelection = (inbox: boolean, onRead: (id: bigint) => void) 
   }
 
   const markRead = async () => {
-    const signal = lifetimeRef.current!
+    const { signal } = lifetimeRef.current!
     const isAborted = () => signal.aborted
     if (busy.peek() || isAborted()) return
     busy.value = true
@@ -85,27 +93,28 @@ export const useInboxSelection = (inbox: boolean, onRead: (id: bigint) => void) 
       for (const id of selected.peek().keys()) {
         if (isAborted()) return
         if (selected.peek().get(id)) {
+          pendingRef.current.set(signal, id)
           // oxlint-disable-next-line no-await-in-loop -- stop before sending the next mutation on failure
           const { updated } = await rpcUnary(Service.method.updateReadState)({
             id,
             read: true,
           })
-          if (isAborted()) {
-            // Switching mailboxes replaces the scope but keeps the same navbar.
-            if (updated && lifetimeRef.current?.aborted === false)
-              changeUnreadMessagesBadge(-1)
-            return
-          }
+          const current = lifetimeRef.current!
+          if (current.signal.aborted) return
+          const stillApplies = pendingRef.current.delete(signal)
           batch(() => {
             if (updated) changeUnreadMessagesBadge(-1)
-            onRead(id)
+            if (current.inbox && stillApplies) onRead(id)
           })
+          // After a switch, keep the new checkboxes and stop the old queue.
+          if (isAborted()) return
         }
         sync(id)
       }
     } catch {
       if (!isAborted()) failed.value = true
     } finally {
+      pendingRef.current.delete(signal)
       if (!isAborted()) busy.value = false
     }
   }
