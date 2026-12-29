@@ -77,6 +77,7 @@ const SelectionBar = ({
   rows: GetPageResponse_SummaryValid[]
   selection: Selection
 }) => {
+  const { clear: handleClear, markRead: handleMarkRead } = selection
   const selected = selection.selected.value
   const visible = rows.filter((row) => selected.has(row.id)).length
   const all = rows.length > 0 && visible === rows.length
@@ -113,7 +114,7 @@ const SelectionBar = ({
           type="button"
           class="btn btn-sm btn-soft"
           disabled={busy || !selected.size}
-          onClick={selection.clear}
+          onClick={handleClear}
         >
           {t("messages.clear_selection")}
         </button>
@@ -121,7 +122,7 @@ const SelectionBar = ({
           type="button"
           class="btn btn-sm btn-primary"
           disabled={busy || ![...selected.values()].some(Boolean)}
-          onClick={selection.markRead}
+          onClick={handleMarkRead}
         >
           {busy ? t("messages.marking_read") : t("messages.mark_selected_read")}
         </button>

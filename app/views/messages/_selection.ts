@@ -75,21 +75,22 @@ export const useInboxSelection = (inbox: boolean, onRead: (id: bigint) => void) 
 
   const markRead = async () => {
     const signal = lifetimeRef.current!
-    if (busy.peek() || signal.aborted) return
+    const isAborted = () => signal.aborted
+    if (busy.peek() || isAborted()) return
     busy.value = true
     failed.value = false
     anchorRef.current = null
     try {
       // Stop at the first failure. Only failed and unsent items remain for retry.
       for (const id of selected.peek().keys()) {
-        if (signal.aborted) return
+        if (isAborted()) return
         if (selected.peek().get(id)) {
           // oxlint-disable-next-line no-await-in-loop -- stop before sending the next mutation on failure
           const { updated } = await rpcUnary(Service.method.updateReadState)({
             id,
             read: true,
           })
-          if (signal.aborted) return
+          if (isAborted()) return
           batch(() => {
             if (updated) changeUnreadMessagesBadge(-1)
             onRead(id)
@@ -98,9 +99,9 @@ export const useInboxSelection = (inbox: boolean, onRead: (id: bigint) => void) 
         sync(id)
       }
     } catch {
-      if (!signal.aborted) failed.value = true
+      if (!isAborted()) failed.value = true
     } finally {
-      if (!signal.aborted) busy.value = false
+      if (!isAborted()) busy.value = false
     }
   }
 
