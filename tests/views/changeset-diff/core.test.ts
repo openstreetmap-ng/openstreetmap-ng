@@ -82,6 +82,32 @@ test("before/after exact versions, duplicate edit grouping, create/delete and wa
   expect(result.features.find((f) => f.id === "1/4/after/0")?.geometry.type).toBe("LineString")
 })
 
+test("split ways retain valid pieces in order and reject an entirely broken way", async () => {
+  const data = changeset([], [{ id: 4n, version: 1n, visible: true }])
+  const loadPieces = (pieces: [number, number][][]) =>
+    loadChangesetDiff(
+      data,
+      async (ref) => {
+        const result = response(ref)
+        const render = result.context.render
+        render.ways = pieces.map((points) => ({
+          ...render.ways[0]!,
+          line: polylineEncode(points, 6),
+        }))
+        return result
+      },
+      new AbortController().signal,
+    )
+  const first: [number, number][] = [[1, 1], [2, 2]]
+  const last: [number, number][] = [[5, 5], [6, 6]]
+  const result = await loadPieces([first, [[3, 3]], last])
+  expect(result.features.map((feature) => feature.geometry)).toEqual([
+    { type: "LineString", coordinates: first },
+    { type: "LineString", coordinates: last },
+  ])
+  await expect(loadPieces([[[1, 1]], [[3, 3]]])).rejects.toThrow("Missing version geometry")
+})
+
 test("large request rejects before network, never truncates silently", async () => {
   let calls = 0
   const data = changeset(

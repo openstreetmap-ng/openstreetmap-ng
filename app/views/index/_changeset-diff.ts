@@ -66,7 +66,11 @@ export const loadChangesetDiff = async (
         continue
       }
       const objects = convertRenderElementsData(response.context.render).filter(
-        (object) => object.type === ElementType[ref.type] && object.id === ref.id,
+        (object) =>
+          object.type === ElementType[ref.type] &&
+          object.id === ref.id &&
+          // Missing nodes can leave isolated positions between valid way segments.
+          (object.type !== "way" || object.geom.length >= 2),
       )
       if (!response.visible || !objects.length) throw new Error("Missing version geometry")
       results[i] = renderObjects(objects, { renderAreas: false }).features.map((feature, n) => ({
