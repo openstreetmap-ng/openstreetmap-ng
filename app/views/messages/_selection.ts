@@ -90,7 +90,12 @@ export const useInboxSelection = (inbox: boolean, onRead: (id: bigint) => void) 
             id,
             read: true,
           })
-          if (isAborted()) return
+          if (isAborted()) {
+            // Switching mailboxes replaces the scope but keeps the same navbar.
+            if (updated && lifetimeRef.current?.aborted === false)
+              changeUnreadMessagesBadge(-1)
+            return
+          }
           batch(() => {
             if (updated) changeUnreadMessagesBadge(-1)
             onRead(id)
