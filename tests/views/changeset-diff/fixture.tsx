@@ -58,6 +58,8 @@ window.loadVersion = async (request, { signal: abort }) => {
           ways:
             ref.type === 1
               ? [
+                  // A missing node splits this way into an isolated point and a valid line.
+                  { id: ref.id, line: polylineEncode([[-0.116, 51.497]], 6), isArea: false },
                   {
                     id: ref.id,
                     line: polylineEncode(

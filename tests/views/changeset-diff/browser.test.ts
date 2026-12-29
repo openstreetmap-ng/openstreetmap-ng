@@ -76,7 +76,12 @@ test("mobile diff keeps both sides of a date-line move visible", async () => {
     await page.getByRole("button", { name: "Open changeset diff", exact: true }).click()
     await page.waitForFunction(async () => {
       const source = window.map.getSource("changeset-diff")
-      return source && (await source.getData()).features.length === 2 && window.map.loaded()
+      return (
+        source &&
+        (await source.getData()).features.length === 2 &&
+        window.map.loaded() &&
+        window.map.queryRenderedFeatures({ layers: ["changeset-diff-point"] }).length === 2
+      )
     })
     const result = await page.evaluate(() => {
       const bounds = window.map.getBounds()
@@ -106,6 +111,12 @@ for (const width of [1280, 390])
         window.map.loaded() &&
         window.map.queryRenderedFeatures({ layers: ["changeset-diff-point"] }).length > 0,
     )
+    const phases = await page.evaluate(() =>
+      window.map
+        .queryRenderedFeatures({ layers: ["changeset-diff-line"] })
+        .map((feature) => feature.properties.phase),
+    )
+    expect(phases).toEqual(expect.arrayContaining(["before", "after"]))
     expect(await page.evaluate(() => window.calls)).toEqual(
       expect.arrayContaining([
         { id: "1", version: "1", type: 0 },
