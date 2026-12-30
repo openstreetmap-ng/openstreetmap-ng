@@ -12,8 +12,8 @@ const modules: Record<string, string> = {
   "@map/main-map": `import {signal} from '@preact/signals'; export const mainMap = signal({});`,
   "@map/layers/layers": `export const addMapLayer = () => {}; export const removeMapLayer = () => {};`,
   "@map/state": `
-    export const getInitialMapState = () => ({lon:1,lat:2,zoom:5,layersCode:''});
-    export const encodeMapState = () => '#map=5/2/1';
+    export const getInitialMapState = () => ({lon:1,lat:2,zoom:location.hash.startsWith('#map=15/') ? 15 : 5,layersCode:''});
+    export const encodeMapState = ({zoom}) => '#map=' + zoom + '/2/1';
     export const parseLonLatZoom = () => null;
   `,
   "@index/remote-edit": `export const RemoteEditButton = () => null;`,
@@ -192,6 +192,28 @@ test("mobile tutorial waits for a visible edit control", async () => {
       })
     await page.locator("#map-area").click()
     expect(new URL(page.url()).searchParams.has("edit_help")).toBe(false)
+  } finally {
+    await page.close()
+  }
+})
+
+test("Escape dismisses only a visible hint and preserves mobile keyboard navigation", async () => {
+  const page = await pageFor("?edit_help=1&keep=a#map=15/2/1", 390)
+  try {
+    const menu = page.getByRole("button", { name: "Menu", exact: true })
+    await menu.focus()
+    await page.keyboard.press("Escape")
+    expect(new URL(page.url()).searchParams.get("edit_help")).toBe("1")
+    await page.keyboard.press("Enter")
+    await page.getByRole("tooltip").waitFor({ timeout: 1500 })
+    await page.keyboard.press("Escape")
+    expect(await page.getByRole("tooltip").count()).toBe(0)
+    expect(new URL(page.url()).searchParams.has("edit_help")).toBe(false)
+    expect(new URL(page.url()).searchParams.get("keep")).toBe("a")
+    expect(await menu.evaluate((el) => el === document.activeElement)).toBe(true)
+    expect(new URL(page.url()).hash).toBe("#map=15/2/1")
+    await page.keyboard.press("Tab")
+    expect(await page.locator(".edit-link.default:focus").count()).toBe(1)
   } finally {
     await page.close()
   }
