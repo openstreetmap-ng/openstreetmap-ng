@@ -61,6 +61,25 @@ test("only gaps in distinct versions warn, without fetching intermediate edits",
   }
 })
 
+test("an object with no visible endpoints does not flag unrelated geometry", async () => {
+  const calls: bigint[] = []
+  const result = await loadChangesetDiff(
+    changeset([
+      { id: 1n, version: 1n, visible: true },
+      { id: 1n, version: 3n, visible: false },
+      { id: 2n, version: 1n, visible: true },
+    ]),
+    async (ref) => {
+      calls.push(ref.id)
+      return response(ref)
+    },
+    new AbortController().signal,
+  )
+  expect(calls).toEqual([2n])
+  expect(result.features).toHaveLength(1)
+  expect(result.hasVersionGaps).toBe(false)
+})
+
 test("before/after exact versions, duplicate edit grouping, create/delete and way geometry", async () => {
   const calls: DiffVersion[] = []
   const data = changeset(

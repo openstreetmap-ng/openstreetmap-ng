@@ -110,6 +110,12 @@ window.mount = (large = false) => {
               ...(location.search === "?gap" ? [{ id: 1n, version: 4n, visible: true }] : []),
               { id: 2n, version: 3n, visible: false },
               { id: 3n, version: 1n, visible: true },
+              ...(location.search === "?gap-delete"
+                ? [
+                    { id: 5n, version: 3n, visible: true },
+                    { id: 5n, version: 5n, visible: false },
+                  ]
+                : []),
             ],
         ways: large || dateline ? [] : [{ id: 4n, version: 2n, visible: true }],
         relations: [{ id: 9n }],

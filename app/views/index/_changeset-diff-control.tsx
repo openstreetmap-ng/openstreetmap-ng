@@ -4,13 +4,12 @@ import { Service } from "@proto/element_pb"
 import { useDisposeSignalEffect } from "@utils/dispose-scope"
 import { rpcUnary } from "@utils/rpc"
 import { t } from "i18next"
-import type { FeatureCollection } from "geojson"
 import { LngLatBounds, type GeoJSONSource, type Map as MaplibreMap } from "maplibre-gl"
-import { DiffTooLargeError, loadChangesetDiff, MAX_DIFF_ELEMENTS } from "./_changeset-diff"
+import { DiffTooLargeError, loadChangesetDiff, makeDiff, MAX_DIFF_ELEMENTS } from "./_changeset-diff"
 
 const SOURCE = "changeset-diff"
 const LAYERS = ["changeset-diff-line", "changeset-diff-point"]
-const empty: FeatureCollection = { type: "FeatureCollection", features: [] }
+const empty = makeDiff([])
 
 export const ChangesetDiffControl = ({
   data,
@@ -23,7 +22,6 @@ export const ChangesetDiffControl = ({
 }) => {
   const status = useSignal<"idle" | "loading" | "ready" | "error" | "large">("idle")
   const features = useSignal(empty)
-  const hasVersionGaps = useSignal(false)
   const phase = useSignal("all")
   const retry = useSignal(0)
   useDisposeSignalEffect((scope) => {
@@ -68,7 +66,6 @@ export const ChangesetDiffControl = ({
         }
         if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 35, maxZoom: 18, duration: 0 })
         features.value = result
-        hasVersionGaps.value = result.hasVersionGaps
         status.value = "ready"
       })
       .catch((error) => {
@@ -76,14 +73,11 @@ export const ChangesetDiffControl = ({
           status.value = error instanceof DiffTooLargeError ? "large" : "error"
       })
   })
-  const visible = useComputed<FeatureCollection>(() => {
+  const visible = useComputed(() => {
     if (status.value !== "ready") return empty
     const selected = phase.value
     if (selected === "all") return features.value
-    return {
-      type: "FeatureCollection",
-      features: features.value.features.filter((f) => f.properties?.phase === selected),
-    }
+    return makeDiff(features.value.features.filter((f) => f.properties?.phase === selected))
   })
   useDisposeSignalEffect((scope) => {
     if (!active.value) return
@@ -195,7 +189,7 @@ export const ChangesetDiffControl = ({
                     : ` · ${t("changeset_diff.empty")}`)}
               </span>
             )}
-            {status.value === "ready" && hasVersionGaps.value && (
+            {status.value === "ready" && visible.value.hasVersionGaps && (
               <p class="text-muted mb-0">{t("changeset_diff.version_gaps")}</p>
             )}
             {!!data.relations.length && (

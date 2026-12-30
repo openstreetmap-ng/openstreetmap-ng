@@ -80,6 +80,31 @@ test("warn about intervening edits in the endpoint comparison", async () => {
   }
 })
 
+test("only phases containing the affected geometry warn about version gaps", async () => {
+  const page = await browser.newPage()
+  try {
+    await page.goto(new URL("?gap-delete", server.url).href)
+    await page.getByRole("button", { name: "Open changeset diff", exact: true }).click()
+    const warning = page.getByText("The comparison may include edits from other changesets.")
+    await warning.waitFor()
+    const reads = await page.evaluate(() => window.calls.length)
+    await page.getByRole("button", { name: "After", exact: true }).click()
+    await warning.waitFor({ state: "detached" })
+    await page.waitForFunction(() => window.map.loaded())
+    const count = await page.evaluate(async () => {
+      const source = window.map.getSource("changeset-diff")
+      return (await source.getData()).features.length
+    })
+    expect(count).toBe(3)
+    expect(await warning.count()).toBe(0)
+    await page.getByRole("button", { name: "Before", exact: true }).click()
+    await warning.waitFor()
+    expect(await page.evaluate(() => window.calls.length)).toBe(reads)
+  } finally {
+    await page.close()
+  }
+})
+
 test("mobile diff keeps both sides of a date-line move visible", async () => {
   const page = await browser.newPage({ viewport: { width: 390, height: 800 } })
   try {
@@ -213,7 +238,9 @@ test("in-flight exit cancels and a large changeset never starts RPC", async () =
     window.delay = 500
   })
   await page.getByRole("button", { name: "Open changeset diff", exact: true }).click()
+  await page.waitForFunction(() => window.calls.length > 0)
   await page.getByRole("button", { name: "Close changeset diff", exact: true }).click()
+  await page.waitForFunction(() => window.aborted > 0)
   expect(await page.evaluate(() => window.aborted)).toBeGreaterThan(0)
   await page.evaluate(() => {
     window.calls = []

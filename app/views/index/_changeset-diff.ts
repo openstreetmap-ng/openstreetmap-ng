@@ -11,6 +11,12 @@ export class DiffTooLargeError extends Error {
   override name = "DiffTooLargeError"
 }
 
+export const makeDiff = (features: FeatureCollection["features"]) => ({
+  type: "FeatureCollection" as const,
+  features,
+  hasVersionGaps: features.some((feature) => feature.properties?.versionGap),
+})
+
 export const loadChangesetDiff = async (
   data: ChangesetData,
   load: VersionLoader,
@@ -49,14 +55,12 @@ export const loadChangesetDiff = async (
     }
   }
   if (groups.size > MAX_DIFF_ELEMENTS) throw new DiffTooLargeError()
-  const jobs: { ref: DiffVersion; phase: "before" | "after" }[] = []
-  let hasVersionGaps = false
-  for (const group of groups.values()) {
-    if (group.last.version - group.first.version + 1n > BigInt(group.versions.size))
-      hasVersionGaps = true
-    if (group.first.version > 1n)
-      jobs.push({ ref: { ...group.first, version: group.first.version - 1n }, phase: "before" })
-    if (group.visible) jobs.push({ ref: group.last, phase: "after" })
+  const jobs: { ref: DiffVersion; phase: "before" | "after"; versionGap: boolean }[] = []
+  for (const { first, last, visible, versions } of groups.values()) {
+    const versionGap = last.version - first.version + 1n > BigInt(versions.size)
+    if (first.version > 1n)
+      jobs.push({ ref: { ...first, version: first.version - 1n }, phase: "before", versionGap })
+    if (visible) jobs.push({ ref: last, phase: "after", versionGap })
   }
   const results: FeatureCollection["features"][] = new Array(jobs.length)
   let index = 0
@@ -64,7 +68,7 @@ export const loadChangesetDiff = async (
     while (index < jobs.length) {
       requestSignal.throwIfAborted()
       const i = index++
-      const { ref, phase } = jobs[i]!
+      const { ref, phase, versionGap } = jobs[i]!
       const response = await load(ref, requestSignal)
       requestSignal.throwIfAborted()
       if (
@@ -89,7 +93,7 @@ export const loadChangesetDiff = async (
       results[i] = renderObjects(objects, { renderAreas: false }).features.map((feature, n) => ({
         ...feature,
         id: `${ref.type}/${ref.id}/${phase}/${n}`,
-        properties: { ...feature.properties, phase, version: ref.version.toString() },
+        properties: { ...feature.properties, phase, version: ref.version.toString(), versionGap },
       }))
     }
   }
@@ -99,5 +103,5 @@ export const loadChangesetDiff = async (
     controller.abort()
     throw error
   }
-  return { type: "FeatureCollection", features: results.flat(), hasVersionGaps }
+  return makeDiff(results.flat())
 }
