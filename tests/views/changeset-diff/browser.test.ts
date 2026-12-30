@@ -69,29 +69,36 @@ afterAll(async () => {
   server?.stop(true)
 })
 
+test("warn about intervening edits in the endpoint comparison", async () => {
+  const page = await browser.newPage()
+  try {
+    await page.goto(new URL("?gap", server.url).href)
+    await page.getByRole("button", { name: "Open changeset diff", exact: true }).click()
+    await page.getByText("The comparison may include edits from other changesets.").waitFor()
+  } finally {
+    await page.close()
+  }
+})
+
 test("mobile diff keeps both sides of a date-line move visible", async () => {
   const page = await browser.newPage({ viewport: { width: 390, height: 800 } })
   try {
     await page.goto(new URL("?dateline", server.url).href)
     await page.getByRole("button", { name: "Open changeset diff", exact: true }).click()
-    await page.waitForFunction(async () => {
-      const source = window.map.getSource("changeset-diff")
-      return (
-        source &&
-        (await source.getData()).features.length === 2 &&
-        window.map.loaded() &&
-        window.map.queryRenderedFeatures({ layers: ["changeset-diff-point"] }).length === 2
-      )
-    })
-    const result = await page.evaluate(() => {
+    const snapshot = await page.waitForFunction(() => {
+      if (!window.map.getLayer("changeset-diff-point") || !window.map.loaded()) return false
+      const count = window.map.queryRenderedFeatures({ layers: ["changeset-diff-point"] }).length
+      if (count !== 2) return false
       const bounds = window.map.getBounds()
-      return {
-        span: bounds.getEast() - bounds.getWest(),
-        count: window.map.queryRenderedFeatures({ layers: ["changeset-diff-point"] }).length,
-      }
+      return { span: bounds.getEast() - bounds.getWest(), count }
     })
+    const result = await snapshot.jsonValue()
+    if (!result) throw new Error("Missing date-line snapshot")
     expect(result.span).toBeLessThan(0.1)
     expect(result.count).toBe(2)
+    expect(
+      await page.evaluate(async () => (await window.map.getSource("changeset-diff").getData()).features.length),
+    ).toBe(2)
   } finally {
     await page.close()
   }

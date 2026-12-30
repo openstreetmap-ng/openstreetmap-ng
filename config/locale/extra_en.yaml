@@ -11,6 +11,7 @@ changeset_diff:
   retry: Retry
   empty: No node or way geometry changes.
   empty_phase: No geometry in this view. Select Both to see all changes.
+  version_gaps: Some versions are missing from this changeset. The comparison may include edits from other changesets.
   relations: "Relation geometry is not included ({{count}} relations)."
 editor:
   rapid:

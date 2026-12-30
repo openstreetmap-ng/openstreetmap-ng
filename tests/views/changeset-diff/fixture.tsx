@@ -107,6 +107,7 @@ window.mount = (large = false) => {
             }))
           : [
               { id: 1n, version: 2n, visible: true },
+              ...(location.search === "?gap" ? [{ id: 1n, version: 4n, visible: true }] : []),
               { id: 2n, version: 3n, visible: false },
               { id: 3n, version: 1n, visible: true },
             ],

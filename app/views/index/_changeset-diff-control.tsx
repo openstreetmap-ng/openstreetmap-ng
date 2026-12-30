@@ -23,6 +23,7 @@ export const ChangesetDiffControl = ({
 }) => {
   const status = useSignal<"idle" | "loading" | "ready" | "error" | "large">("idle")
   const features = useSignal(empty)
+  const hasVersionGaps = useSignal(false)
   const phase = useSignal("all")
   const retry = useSignal(0)
   useDisposeSignalEffect((scope) => {
@@ -67,6 +68,7 @@ export const ChangesetDiffControl = ({
         }
         if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 35, maxZoom: 18, duration: 0 })
         features.value = result
+        hasVersionGaps.value = result.hasVersionGaps
         status.value = "ready"
       })
       .catch((error) => {
@@ -192,6 +194,9 @@ export const ChangesetDiffControl = ({
                     ? ` · ${t("changeset_diff.empty_phase")}`
                     : ` · ${t("changeset_diff.empty")}`)}
               </span>
+            )}
+            {status.value === "ready" && hasVersionGaps.value && (
+              <p class="text-muted mb-0">{t("changeset_diff.version_gaps")}</p>
             )}
             {!!data.relations.length && (
               <p class="text-muted mb-0">

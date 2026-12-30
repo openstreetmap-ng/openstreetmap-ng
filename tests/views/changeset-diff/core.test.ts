@@ -45,6 +45,22 @@ const response = (ref: DiffVersion): ElementData =>
     },
   }) as unknown as ElementData
 
+test("only gaps in distinct versions warn, without fetching intermediate edits", async () => {
+  for (const versions of [[5n, 3n, 3n], [5n, 3n, 4n, 3n]]) {
+    const calls: bigint[] = []
+    const result = await loadChangesetDiff(
+      changeset(versions.map((version) => ({ id: 1n, version, visible: true }))),
+      async (ref) => {
+        calls.push(ref.version)
+        return response(ref)
+      },
+      new AbortController().signal,
+    )
+    expect(calls).toEqual([2n, 5n])
+    expect(result.hasVersionGaps).toBe(!versions.includes(4n))
+  }
+})
+
 test("before/after exact versions, duplicate edit grouping, create/delete and way geometry", async () => {
   const calls: DiffVersion[] = []
   const data = changeset(

@@ -15,11 +15,14 @@ export const loadChangesetDiff = async (
   data: ChangesetData,
   load: VersionLoader,
   signal: AbortSignal,
-): Promise<FeatureCollection> => {
+): Promise<FeatureCollection & { hasVersionGaps: boolean }> => {
   signal.throwIfAborted()
   const controller = new AbortController()
   const requestSignal = AbortSignal.any([signal, controller.signal])
-  const groups = new Map<string, { first: DiffVersion; last: DiffVersion; visible: boolean }>()
+  const groups = new Map<
+    string,
+    { first: DiffVersion; last: DiffVersion; visible: boolean; versions: Set<bigint> }
+  >()
   for (const [elements, type] of [
     [data.nodes, ElementType.node],
     [data.ways, ElementType.way],
@@ -28,8 +31,15 @@ export const loadChangesetDiff = async (
       const key = `${type}/${element.id}`
       const ref = { type, id: element.id, version: element.version }
       const group = groups.get(key)
-      if (!group) groups.set(key, { first: ref, last: ref, visible: element.visible })
-      else {
+      if (!group) {
+        groups.set(key, {
+          first: ref,
+          last: ref,
+          visible: element.visible,
+          versions: new Set([ref.version]),
+        })
+      } else {
+        group.versions.add(ref.version)
         if (ref.version < group.first.version) group.first = ref
         if (ref.version >= group.last.version) {
           group.last = ref
@@ -40,7 +50,10 @@ export const loadChangesetDiff = async (
   }
   if (groups.size > MAX_DIFF_ELEMENTS) throw new DiffTooLargeError()
   const jobs: { ref: DiffVersion; phase: "before" | "after" }[] = []
+  let hasVersionGaps = false
   for (const group of groups.values()) {
+    if (group.last.version - group.first.version + 1n > BigInt(group.versions.size))
+      hasVersionGaps = true
     if (group.first.version > 1n)
       jobs.push({ ref: { ...group.first, version: group.first.version - 1n }, phase: "before" })
     if (group.visible) jobs.push({ ref: group.last, phase: "after" })
@@ -86,5 +99,5 @@ export const loadChangesetDiff = async (
     controller.abort()
     throw error
   }
-  return { type: "FeatureCollection", features: results.flat() }
+  return { type: "FeatureCollection", features: results.flat(), hasVersionGaps }
 }
