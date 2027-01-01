@@ -42,6 +42,8 @@ from app.models.proto.changeset_pb2 import (
     GetMapResponse,
     GetRequest,
     GetResponse,
+    GetWayReversalsRequest,
+    GetWayReversalsResponse,
 )
 from app.models.types import ChangesetId
 from app.queries.changeset_query import (
@@ -53,8 +55,10 @@ from app.queries.element_query import ElementQuery
 from app.queries.user_follow_query import UserFollowQuery
 from app.queries.user_query import UserQuery
 from app.queries.user_subscription_query import UserSubscriptionQuery
+from app.queries.way_reversal_query import WayReversalQuery
 from app.services.changeset_service import ChangesetCommentService
 from app.validators.unicode import normalize_display_name
+from speedup import element_id
 
 
 class _Service(Service):
@@ -143,6 +147,33 @@ class _Service(Service):
     async def get(self, request: GetRequest, ctx: RequestContext):
         id = ChangesetId(request.id)
         return GetResponse(changeset=await _build_data(id))
+
+    @override
+    async def get_way_reversals(
+        self, request: GetWayReversalsRequest, ctx: RequestContext
+    ):
+        id = ChangesetId(request.id)
+        if await ChangesetQuery.find_by_id(id) is None:
+            raise_for.changeset_not_found(id)
+
+        rows, state = await WayReversalQuery.paginate(
+            id, request.state, oneway_only=request.oneway_only
+        )
+        result = GetWayReversalsResponse(state=state)
+        for row in rows:
+            edit = result.edits.add(
+                id=element_id(row['typed_id']), version=row['version']
+            )
+            if not row['missing']:
+                edit.segment.CopyFrom(
+                    GetWayReversalsResponse.Edit.Segment(
+                        start=row['start_node'],
+                        end=row['end_node'],
+                        oneway_before=row['oneway_before'],
+                        oneway_after=row['oneway_after'],
+                    )
+                )
+        return result
 
     @override
     async def get_comments(self, request: GetCommentsRequest, ctx: RequestContext):

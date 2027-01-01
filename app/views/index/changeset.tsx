@@ -42,6 +42,7 @@ import { pathParam } from "@utils/path-codecs"
 import { t } from "i18next"
 import type { Map as MaplibreMap } from "maplibre-gl"
 import { showLoginModal } from "../user/login"
+import { WayReversals } from "./_way-reversals"
 
 const focusPaint: FocusLayerPaint = {
   "fill-opacity": 0,
@@ -377,6 +378,9 @@ const ChangesetSidebar = ({
 
             <ChangesetHeader data={d} />
             <Tags tags={d.tags} />
+            {d.ways.some((way) => way.visible && way.version > 1n) && (
+              <WayReversals changesetId={d.id} />
+            )}
 
             {/* Report button */}
             {isLoggedIn && d.user && config.userConfig!.user.id !== d.user.id && (
