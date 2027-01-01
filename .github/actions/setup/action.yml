@@ -26,6 +26,8 @@ runs:
     - name: Cache files and packages
       uses: actions/cache@v4
       with:
+        # shell.nix targets the build host's CPU. Rebuild speedup/target
+        # and its installed extension in .venv on the current runner.
         key: pkg-${{ env.CACHE_KEY }}-${{ hashFiles('uv.lock', 'bun.lock', 'speedup/Cargo.lock', 'rust-toolchain.toml') }}
         path: |
           ~/.bun/install/cache
@@ -35,9 +37,7 @@ runs:
           ~/.cargo/registry
           ~/.rustup/downloads
           ~/.rustup/toolchains
-          .venv
           node_modules
-          speedup/target
           app/static/img/browser
           app/static/img/controls/_generated
           app/static/img/element/_generated
