@@ -18,8 +18,9 @@ import { defineQueryContract } from "@utils/query-contract"
 import { type QueryContractSignal, usePathSuffixQueryState } from "@utils/query-signals"
 import { connectErrorToMessage, rpcUnary } from "@utils/rpc"
 import { t } from "i18next"
-import { useEffect, useRef } from "preact/hooks"
+import { useEffect, useLayoutEffect, useRef } from "preact/hooks"
 import { changeUnreadMessagesBadge } from "../navbar/navbar"
+import { useInboxSelection } from "./_selection"
 
 type PreviewState =
   | { status: "loading" }
@@ -67,14 +68,89 @@ const MessagesEmpty = () => (
   </li>
 )
 
+type Selection = ReturnType<typeof useInboxSelection>
+
+const SelectionBar = ({
+  rows,
+  selection,
+}: {
+  rows: GetPageResponse_SummaryValid[]
+  selection: Selection
+}) => {
+  const { clear: handleClear, markRead: handleMarkRead } = selection
+  const selected = selection.selected.value
+  const visible = rows.filter((row) => selected.has(row.id)).length
+  const all = rows.length > 0 && visible === rows.length
+  const busy = selection.busy.value
+  return (
+    <>
+      <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+        <span
+          id="inbox-range-hint"
+          class="visually-hidden"
+        >
+          {t("messages.range_hint")}
+        </span>
+        <label class="d-flex align-items-center gap-2">
+          <input
+            type="checkbox"
+            class="form-check-input mt-0"
+            checked={all}
+            ref={(input) => {
+              if (input) input.indeterminate = visible > 0 && !all
+            }}
+            disabled={busy || !rows.length}
+            onChange={() => selection.select(rows, !all)}
+          />
+          {t("messages.select_page")}
+        </label>
+        <output
+          class="small text-muted"
+          aria-live="polite"
+        >
+          {t("messages.selected_count", { total: selected.size, visible })}
+        </output>
+        <button
+          type="button"
+          class="btn btn-sm btn-soft"
+          disabled={busy || !selected.size}
+          onClick={handleClear}
+        >
+          {t("messages.clear_selection")}
+        </button>
+        <button
+          type="button"
+          class="btn btn-sm btn-primary"
+          disabled={busy || ![...selected.values()].some(Boolean)}
+          onClick={handleMarkRead}
+        >
+          {busy ? t("messages.marking_read") : t("messages.mark_selected_read")}
+        </button>
+      </div>
+      {selection.failed.value && (
+        <div
+          class="alert alert-warning"
+          role="alert"
+        >
+          {t("messages.mark_read_failed")}
+        </div>
+      )}
+    </>
+  )
+}
+
 const MessagesListItem = ({
   message,
   inbox,
   query,
+  selection,
+  rows,
 }: {
   message: GetPageResponse_SummaryValid
   inbox: boolean
   query: MessageQuery
+  selection: Selection
+  rows: GetPageResponse_SummaryValid[]
 }) => {
   const messageId = message.id
   const isUnread = inbox && message.unread
@@ -89,13 +165,29 @@ const MessagesListItem = ({
 
   return (
     <li
-      class={`social-entry clickable ${isUnread ? "unread" : ""} ${
-        isActive ? "active" : ""
-      }`}
+      class={`social-entry clickable ${isUnread ? "unread" : ""} ${isActive ? "active" : ""}`}
     >
       <p class="header text-muted d-flex justify-content-between">
         {inbox ? (
           <span>
+            <input
+              type="checkbox"
+              class="form-check-input position-relative z-2 me-2"
+              aria-label={t("messages.select_subject", {
+                subject: message.subject,
+                interpolation: { escapeValue: false },
+              })}
+              title={t("messages.range_hint")}
+              aria-describedby="inbox-range-hint"
+              checked={selection.selected.value.has(messageId)}
+              disabled={selection.busy.value}
+              onClick={(event) => selection.toggle(rows, messageId, event.shiftKey)}
+              onKeyDown={(event) => {
+                if (event.key !== " " || !event.shiftKey) return
+                event.preventDefault()
+                if (!event.repeat) selection.toggle(rows, messageId, true)
+              }}
+            />
             <UserLink user={message.sender!} /> {t("messages.action_sent")}{" "}
             <Time
               unix={message.createdAt}
@@ -343,15 +435,30 @@ mountProtoPage(IndexPageSchema, () => {
   const messages = useSignal<GetPageResponse_SummaryValid[]>([])
   const previewState = useSignal<PreviewState>({ status: "loading" })
 
-  const updateMessageUnread = (messageId: bigint, unread: boolean) =>
-    (messages.value = messages.value.map((message) =>
-      message.id === messageId && message.unread !== unread
-        ? ((message.unread = unread), message)
-        : message,
-    ))
+  // A page fetched before a read receipt can arrive after it. Carry local changes
+  // across that request only, then trust the next fresh page.
+  const changedRef = useRef(new Map<bigint, boolean>())
+  useLayoutEffect(() => {
+    changedRef.current.clear()
+  }, [inbox, query.value.page])
+  const selection = useInboxSelection(inbox, (id) => updateMessageUnread(id, false))
 
-  const removeMessage = (messageId: bigint) =>
-    (messages.value = messages.value.filter((message) => message.id !== messageId))
+  const updateMessageUnread = (messageId: bigint, unread: boolean) => {
+    changedRef.current.set(messageId, unread)
+    selection.sync(messageId, unread)
+    messages.value = messages
+      .peek()
+      .map((message) =>
+        message.id === messageId && message.unread !== unread
+          ? ((message.unread = unread), message)
+          : message,
+      )
+  }
+
+  const removeMessage = (messageId: bigint) => {
+    selection.sync(messageId)
+    messages.value = messages.peek().filter((message) => message.id !== messageId)
+  }
 
   const markMessageUnread = async () => {
     const messageId = query.value.show
@@ -477,28 +584,50 @@ mountProtoPage(IndexPageSchema, () => {
                 method={Service.method.getPage}
                 request={{ inbox }}
                 urlKey="page"
-                onLoad={(data) => (messages.value = data.messages)}
+                onLoad={(data) => {
+                  if (inbox) {
+                    for (const row of data.messages) {
+                      row.unread = changedRef.current.get(row.id) ?? row.unread
+                    }
+                    changedRef.current.clear()
+                  }
+                  messages.value = data.messages
+                  selection.onPage(data.messages)
+                }}
               >
                 {() => (
-                  <ul class="messages-list social-list list-unstyled mb-2">
-                    {messages.value.length ? (
-                      messages.value.map((message) => (
-                        <MessagesListItem
-                          key={message.id}
-                          message={message}
-                          inbox={inbox}
-                          query={query}
-                        />
-                      ))
-                    ) : (
-                      <MessagesEmpty />
+                  <>
+                    {inbox && (
+                      <SelectionBar
+                        rows={messages.value}
+                        selection={selection}
+                      />
                     )}
-                  </ul>
+                    <ul class="messages-list social-list list-unstyled mb-2">
+                      {messages.value.length ? (
+                        messages.value.map((message) => (
+                          <MessagesListItem
+                            key={message.id}
+                            message={message}
+                            inbox={inbox}
+                            query={query}
+                            rows={messages.value}
+                            selection={selection}
+                          />
+                        ))
+                      ) : (
+                        <MessagesEmpty />
+                      )}
+                    </ul>
+                  </>
                 )}
               </StandardPagination>
             </div>
             {query.value.show && (
-              <div class="col-lg mb-3">
+              <div
+                class="col-lg mb-3"
+                inert={selection.busy.value}
+              >
                 <MessagePreview
                   key={query.value.show}
                   inbox={inbox}
