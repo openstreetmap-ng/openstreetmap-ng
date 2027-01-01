@@ -23,10 +23,22 @@ runs:
         path=$(nix eval --impure --expr "(import (fetchTarball \"https://github.com/NixOS/nixpkgs/archive/${{ env.NIXPKGS_HASH }}.tar.gz\") {}).path")
         echo "NIX_PATH=nixpkgs=$path" >> $GITHUB_ENV
 
+    # shell.nix builds speedup and its Cargo build scripts for the host CPU.
+    # Linux runners of the same architecture can have different instruction sets.
+    - name: Identify native package target
+      shell: bash
+      run: |
+        target="$RUNNER_ARCH"
+        if [[ "$RUNNER_OS" == Linux ]]; then
+          cpu=$(awk '/^(model name|flags|Features)[[:space:]]*:/ {print}' /proc/cpuinfo | sort -u | sha256sum)
+          target="$target-${cpu%% *}"
+        fi
+        echo "NATIVE_TARGET=$target" >> "$GITHUB_ENV"
+
     - name: Cache files and packages
       uses: actions/cache@v4
       with:
-        key: pkg-${{ env.CACHE_KEY }}-${{ hashFiles('uv.lock', 'bun.lock', 'speedup/Cargo.lock', 'rust-toolchain.toml') }}
+        key: pkg-${{ env.CACHE_KEY }}-${{ env.NATIVE_TARGET }}-${{ hashFiles('uv.lock', 'bun.lock', 'speedup/Cargo.lock', 'rust-toolchain.toml') }}
         path: |
           ~/.bun/install/cache
           ~/.cache/uv
