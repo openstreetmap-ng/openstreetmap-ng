@@ -1,3 +1,4 @@
+import gc
 from asyncio import TaskGroup
 from copy import deepcopy
 from pathlib import Path
@@ -49,8 +50,12 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 
 @pytest_asyncio.fixture(scope='session', autouse=True)
 async def transport():
-    async with LifespanManager(app):
-        yield ASGITransport(app)
+    try:
+        async with LifespanManager(app):
+            yield ASGITransport(app)
+    finally:
+        # Release objects frozen at startup before Python finalizes native modules.
+        gc.unfreeze()
 
 
 @pytest.fixture
