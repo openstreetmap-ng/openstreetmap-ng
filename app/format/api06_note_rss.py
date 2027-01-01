@@ -62,7 +62,7 @@ async def _encode_note(fe: FeedEntry, note: Note):
         user_display_name = user['display_name']
         user_permalink = f'{APP_URL}/user-id/{user["id"]}'
         fe.author(name=user_display_name, uri=user_permalink)
-        fe.dc.creator(user_display_name)
+        fe.dc.dc_creator(user_display_name)
 
     place = f'{y:.5f}, {x:.5f}'
     try:
@@ -76,6 +76,8 @@ async def _encode_note(fe: FeedEntry, note: Note):
         fe.title(t('api.notes.rss.opened', place=place))
     elif note['closed_at'] is not None:
         fe.title(t('api.notes.rss.closed', place=place))
+    elif comments[-1]['event'] == 'reopened':
+        fe.title(t('api.notes.rss.reopened', place=place))
     else:
         fe.title(t('api.notes.rss.commented', place=place))
 
@@ -104,7 +106,7 @@ async def _encode_note_comment(fe: FeedEntry, comment: NoteComment):
         user_display_name = user['display_name']
         user_permalink = f'{APP_URL}/user-id/{user["id"]}'
         fe.author(name=user_display_name, uri=user_permalink)
-        fe.dc.creator(user_display_name)
+        fe.dc.dc_creator(user_display_name)
 
     place = f'{y:.5f}, {x:.5f}'
     try:

@@ -1,13 +1,17 @@
 from datetime import datetime
 from random import uniform
+from unittest.mock import AsyncMock
 
 import pytest
 from annotated_types import Len
 from httpx import AsyncClient
+from lxml import etree, html
 from pydantic import PositiveInt
 from starlette import status
 
+from app.controllers import api06_note
 from app.lib.io.xml_codec import XMLToDict
+from app.queries.nominatim_query import NominatimQuery
 from speedup import buffered_randbytes
 from tests.utils.assert_model import assert_model
 
@@ -297,3 +301,94 @@ async def test_invalid_note_id(client: AsyncClient):
         params={'text': 'Comment on invalid note'},
     )
     assert r.status_code == status.HTTP_404_NOT_FOUND, r.text
+
+
+def _comment_texts(description: str | None):
+    assert description is not None
+    return [
+        ' '.join(' '.join(node.itertext()).split())
+        for node in html.fromstring(description).find_class('note-comment-text')
+    ]
+
+
+async def test_note_comment_exports(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(NominatimQuery, 'reverse', AsyncMock(return_value=None))
+    client.headers['Authorization'] = 'User user1'
+    history = ['Sign & trail #survey', 'Checking', 'Fixed #done']
+    r = await client.post(
+        '/api/0.6/notes.json',
+        json={'lon': 12.345, 'lat': 34.567, 'text': history[0]},
+    )
+    assert r.is_success, r.text
+    note_id = r.json()['properties']['id']
+    url = f'/api/0.6/notes/{note_id}'
+    for text in history[1:]:
+        r = await client.post(f'{url}/comment.json', params={'text': text})
+        assert r.is_success, r.text
+
+    r = await client.get(f'{url}.gpx')
+    assert r.is_success, r.text
+    assert (
+        _comment_texts(etree.fromstring(r.content).findtext('{*}wpt/{*}desc'))
+        == history
+    )
+
+    r = await client.get(f'{url}.rss')
+    assert r.is_success, r.text
+    item = etree.fromstring(r.content).find('channel/item')
+    assert item is not None
+    assert item.findtext('{http://purl.org/dc/elements/1.1/}creator') == 'user1'
+    assert _comment_texts(item.findtext('description')) == history
+
+    # Only the latest two events, each followed by the entire thread.
+    monkeypatch.setattr(api06_note, 'NOTE_QUERY_DEFAULT_LIMIT', 2)
+    r = await client.get(
+        '/api/0.6/notes/feed.rss', params={'bbox': '12.344,34.566,12.346,34.568'}
+    )
+    assert r.is_success, r.text
+    items = etree.fromstring(r.content).findall('channel/item')
+    assert [_comment_texts(item.findtext('description')) for item in items] == [
+        [history[2], *history],
+        [history[1], *history],
+    ]
+    assert all(
+        item.findtext('{http://purl.org/dc/elements/1.1/}creator') == 'user1'
+        for item in items
+    )
+    links = [item.findtext('link') for item in items]
+    assert len(set(links)) == 2
+    assert all(link and f'/note/{note_id}#c' in link for link in links)
+
+
+async def test_reopened_note_rss_title(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(NominatimQuery, 'reverse', AsyncMock(return_value=None))
+    client.headers['Authorization'] = 'User user1'
+    r = await client.post(
+        '/api/0.6/notes.json',
+        json={'lon': 12.345, 'lat': 34.567, 'text': 'Check the crossing'},
+    )
+    assert r.is_success, r.text
+    url = f'/api/0.6/notes/{r.json()["properties"]["id"]}'
+    r = await client.post(f'{url}/close.json')
+    assert r.is_success, r.text
+
+    # An empty reopen is still a distinct event from the next comment.
+    titles = []
+    for action, params in (('reopen', {}), ('comment', {'text': 'Checking #survey'})):
+        r = await client.post(f'{url}/{action}.json', params=params)
+        assert r.is_success, r.text
+        r = await client.get(f'{url}.rss')
+        assert r.is_success, r.text
+        title = etree.fromstring(r.content).findtext('channel/item/title')
+        assert title
+        r = await client.get(
+            '/api/0.6/notes/feed.rss', params={'bbox': '12.344,34.566,12.346,34.568'}
+        )
+        assert r.is_success, r.text
+        assert title == etree.fromstring(r.content).findtext('channel/item/title')
+        titles.append(title)
+    assert titles[0] != titles[1]
