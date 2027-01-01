@@ -53,5 +53,7 @@ def haversine_distance(p1: Point, p2: Point):
         sin(delta_lat / 2) ** 2
         + cos(_radians(lat1)) * cos(_radians(lat2)) * sin(delta_lon / 2) ** 2
     )
+    # Rounding at antipodes can put a just above 1.
+    a = min(a, 1.0)
     c = 2 * atan2(sqrt(a), sqrt(1 - a))
     return c * 6371000  # R
