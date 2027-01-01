@@ -1,4 +1,10 @@
-import { clampLatitude, MAX_MERCATOR_LATITUDE, wrapLongitude } from "@utils/coords"
+import {
+  buildSelectionMaskRings,
+  canonicalizeInitialSelectionBounds,
+  resolveSelectionWestEast,
+  unwrapLongitudeNear,
+} from "@map/geometry"
+import { clampLatitude } from "@utils/coords"
 import { createDisposeScope, type DisposeScope } from "@utils/dispose-scope"
 import type { Bounds } from "@utils/osm-objects"
 import type { Feature, Polygon } from "geojson"
@@ -43,14 +49,20 @@ export class LocationFilterControl implements IControl {
     scope.mapLayerLifecycle(map, LAYER_ID)
 
     const [[minLon, minLat], [maxLon, maxLat]] = bounds.toArray()
-    this._bounds = [minLon, minLat, maxLon, maxLat]
+    this._bounds = canonicalizeInitialSelectionBounds([
+      minLon,
+      minLat,
+      maxLon,
+      maxLat,
+    ])
+    const [initMinLon, initMinLat, initMaxLon, initMaxLat] = this._bounds
 
     this._grabber = new Marker({
       anchor: "top-left",
       element: createGrabberElement(),
       draggable: true,
     })
-      .setLngLat([minLon, maxLat])
+      .setLngLat([initMinLon, initMaxLat])
       .addTo(map)
     this._grabber.on(
       "drag",
@@ -61,10 +73,10 @@ export class LocationFilterControl implements IControl {
 
     this._corners = []
     for (const [i, x, y] of [
-      [0, minLon, minLat],
-      [1, minLon, maxLat],
-      [2, maxLon, maxLat],
-      [3, maxLon, minLat],
+      [0, initMinLon, initMinLat],
+      [1, initMinLon, initMaxLat],
+      [2, initMaxLon, initMaxLat],
+      [3, initMaxLon, initMinLat],
     ] as const) {
       const corner = new Marker({
         anchor: "center",
@@ -97,19 +109,19 @@ export class LocationFilterControl implements IControl {
   }
 
   public getBounds() {
-    let [minLon, minLat, maxLon, maxLat] = this._bounds
-    if (minLon > maxLon) [minLon, maxLon] = [maxLon, minLon]
-    if (minLat > maxLat) [minLat, maxLat] = [maxLat, minLat]
-    return new LngLatBounds([minLon, minLat, maxLon, maxLat])
+    const [west, south, east, north] = resolveSelectionWestEast(this._bounds)
+    return new LngLatBounds([west, south, east, north])
   }
 
   private _processMarkerUpdate(i: number) {
     let [minLon, minLat, maxLon, maxLat] = this._bounds
     if (i === -1) {
       const lngLat = this._grabber.getLngLat()
+      const prevLeft = Math.min(minLon, maxLon)
+      const nextLeft = unwrapLongitudeNear(lngLat.lng, prevLeft)
 
       // Update longitude bounds
-      const deltaX = lngLat.lng - Math.min(minLon, maxLon)
+      const deltaX = nextLeft - prevLeft
       maxLon += deltaX
       minLon += deltaX
 
@@ -130,19 +142,19 @@ export class LocationFilterControl implements IControl {
       }
     } else if (i === 0) {
       const lngLat = this._corners[0]!.getLngLat()
-      minLon = lngLat.lng
+      minLon = unwrapLongitudeNear(lngLat.lng, minLon)
       minLat = lngLat.lat
     } else if (i === 1) {
       const lngLat = this._corners[1]!.getLngLat()
-      minLon = lngLat.lng
+      minLon = unwrapLongitudeNear(lngLat.lng, minLon)
       maxLat = lngLat.lat
     } else if (i === 2) {
       const lngLat = this._corners[2]!.getLngLat()
-      maxLon = lngLat.lng
+      maxLon = unwrapLongitudeNear(lngLat.lng, maxLon)
       maxLat = lngLat.lat
     } else if (i === 3) {
       const lngLat = this._corners[3]!.getLngLat()
-      maxLon = lngLat.lng
+      maxLon = unwrapLongitudeNear(lngLat.lng, maxLon)
       minLat = lngLat.lat
     } else {
       console.warn("LocationFilter: Invalid marker index", i)
@@ -198,70 +210,11 @@ const createCornerElement = () => {
   return container
 }
 
-const getMaskData = ([minLon, minLat, maxLon, maxLat]: Bounds): Feature<Polygon> => {
-  // Normalize bounds
-  if (minLon > maxLon) [minLon, maxLon] = [maxLon, minLon]
-  if (minLat > maxLat) [minLat, maxLat] = [maxLat, minLat]
-  minLon = wrapLongitude(minLon)
-  maxLon = wrapLongitude(maxLon)
-
-  const crossesAntimeridian = minLon > maxLon
-  if (!crossesAntimeridian) {
-    // Simple case: single polygon with a hole
-    return {
-      type: "Feature",
-      properties: {},
-      geometry: {
-        type: "Polygon",
-        coordinates: [
-          [
-            [-180, -MAX_MERCATOR_LATITUDE],
-            [-180, MAX_MERCATOR_LATITUDE],
-            [180, MAX_MERCATOR_LATITUDE],
-            [180, -MAX_MERCATOR_LATITUDE],
-            [-180, -MAX_MERCATOR_LATITUDE],
-          ],
-          [
-            [minLon, minLat],
-            [maxLon, minLat],
-            [maxLon, maxLat],
-            [minLon, maxLat],
-            [minLon, minLat],
-          ],
-        ],
-      },
-    }
-  }
-
-  // Split into two holes
-  return {
-    type: "Feature",
-    properties: {},
-    geometry: {
-      type: "Polygon",
-      coordinates: [
-        [
-          [-180, -MAX_MERCATOR_LATITUDE], // Outer ring
-          [-180, MAX_MERCATOR_LATITUDE],
-          [180, MAX_MERCATOR_LATITUDE],
-          [180, -MAX_MERCATOR_LATITUDE],
-          [-180, -MAX_MERCATOR_LATITUDE],
-        ],
-        [
-          [minLon, minLat], // Eastern hole
-          [180, minLat],
-          [180, maxLat],
-          [minLon, maxLat],
-          [minLon, minLat],
-        ],
-        [
-          [-180, minLat], // Western hole
-          [maxLon, minLat],
-          [maxLon, maxLat],
-          [-180, maxLat],
-          [-180, minLat],
-        ],
-      ],
-    },
-  }
-}
+const getMaskData = (bounds: Bounds): Feature<Polygon> => ({
+  type: "Feature",
+  properties: {},
+  geometry: {
+    type: "Polygon",
+    coordinates: buildSelectionMaskRings(bounds),
+  },
+})
