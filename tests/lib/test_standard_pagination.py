@@ -116,6 +116,33 @@ def test_sp_plan_falls_back_to_closest_end_when_last_page_known():
     assert plan.limit == 15
 
 
+@pytest.mark.parametrize(
+    ('page', 'direction', 'offset'),
+    [(2, 'desc', 15), (10, 'asc', 1)],
+)
+def test_sp_plan_without_anchors_for_eleven_pages(page, direction, offset):
+    # A fresh page URL has no cursor anchors, even when the count is exact.
+    state = StandardPaginationState(
+        current_page=1,
+        page_size=15,
+        snapshot_max_id=151,
+        known_total=StandardPaginationState.KnownTotal(num_pages=11, num_items=151),
+    )
+    state.u64.snapshot = 151
+
+    plan = _plan(
+        state,
+        requested_page=page,
+        cursor_codec=_cursor_codec('id'),
+        order_dir='desc',
+        distance=STANDARD_PAGINATION_DISTANCE,
+    )
+    assert plan.order_dir == direction
+    assert plan.offset == offset
+    assert plan.limit == 15
+    assert plan.anchor is None
+
+
 def test_sp_update_discovery_sets_exact_end_when_no_more_items():
     # Arrange
     state = StandardPaginationState(
