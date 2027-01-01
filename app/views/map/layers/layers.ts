@@ -344,6 +344,14 @@ effect(() => {
 export const getExtendedLayerId = (layerId: LayerId, type: LayerType) =>
   `${layerId}:${type}`
 
+// Liberty ends with a block of text labels. Earlier symbols are road arrows.
+const firstLibertyLabel = getExtendedLayerId(
+  LIBERTY_LAYER_ID,
+  libertyStyle.layers.find(
+    ({ type, layout }) => type === "symbol" && layout && "text-field" in layout,
+  )!.id as LayerType,
+)
+
 export const resolveExtendedLayerId = (extendedLayerId: string) => {
   const i = extendedLayerId.indexOf(":")
   const layerId = i === -1 ? extendedLayerId : extendedLayerId.slice(0, i)
@@ -500,6 +508,14 @@ export const addMapLayer = (
       map.addLayer(layerObject, beforeId)
     }
   }
+
+  // Either layer can be added first, including when restoring a shared map URL.
+  if (
+    (layerId === AERIAL_LAYER_ID || layerId === LIBERTY_LAYER_ID) &&
+    map.getLayer(AERIAL_LAYER_ID) &&
+    map.getLayer(firstLibertyLabel)
+  )
+    map.moveLayer(AERIAL_LAYER_ID, firstLibertyLabel)
 
   if (triggerEvent) {
     batch(() => {
