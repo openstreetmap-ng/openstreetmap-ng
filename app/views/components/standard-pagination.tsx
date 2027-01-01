@@ -414,6 +414,7 @@ type StandardPaginationProps<I extends DescMessage, O extends DescMessage> = {
   initialPage?: number
   urlKey?: string
   responseSignal?: Signal<PaginatedResponse<O> | null>
+  onLoadStart?: () => void
   onLoad?: (data: PaginatedResponse<O>, page: number) => void
   small?: boolean
   navTop?: boolean
@@ -432,6 +433,7 @@ const StandardPaginationInstance = <I extends DescMessage, O extends DescMessage
   initialPage = 1,
   urlKey,
   responseSignal,
+  onLoadStart,
   onLoad,
   small = false,
   navTop = false,
@@ -450,6 +452,7 @@ const StandardPaginationInstance = <I extends DescMessage, O extends DescMessage
     abortSignal,
   ) => {
     try {
+      onLoadStart?.()
       return (await rpcUnary(method)(
         {
           ...request,
