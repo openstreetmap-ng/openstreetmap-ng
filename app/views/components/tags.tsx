@@ -320,7 +320,12 @@ const TagRow = ({
   </tr>
 )
 
-const computeDiffRows = (
+// A missing tag named "constructor" or "toString" must not resolve to an
+// inherited property when comparing additions and removals.
+const getTag = (tags: Record<string, string>, key: string) =>
+  Object.prototype.hasOwnProperty.call(tags, key) ? tags[key] : undefined
+
+export const computeDiffRows = (
   tags: Record<string, string>,
   tagsOld: Record<string, string> | undefined,
   diff: boolean,
@@ -332,8 +337,8 @@ const computeDiffRows = (
   )
 
   for (const key of allKeys) {
-    const value = tags[key]
-    const oldValue = tagsOld?.[key]
+    const value = getTag(tags, key)
+    const oldValue = tagsOld && getTag(tagsOld, key)
 
     if (value !== undefined) {
       let status: DiffRow["status"]
