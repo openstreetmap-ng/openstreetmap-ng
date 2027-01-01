@@ -384,3 +384,22 @@ export const Tags = ({
     </div>
   )
 }
+
+// Reuse the wiki index already shipped for tag links. Never send drafts to a
+// third party, including on instances without a populated wiki index.
+export const suggestTags = (text: string) => {
+  const split = text.indexOf("=")
+  const key = split === -1 ? "" : text.slice(0, split)
+  const prefix = text.slice(split + 1).toLowerCase()
+  const entries = split === -1 ? WIKI_PAGES : WIKI_PAGES[key]
+  const suggestions: string[] = []
+  if (split !== -1 && !Object.hasOwn(WIKI_PAGES, key)) return suggestions
+
+  for (const item in entries) {
+    if (item === "*" || !item.toLowerCase().startsWith(prefix)) continue
+    if ((split === -1 && item.includes("=")) || /[\r\n]/.test(item)) continue
+    suggestions.push(split === -1 ? `${item}=` : `${key}=${item}`)
+    if (suggestions.length === 12) break
+  }
+  return suggestions
+}
