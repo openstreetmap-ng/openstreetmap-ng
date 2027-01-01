@@ -126,18 +126,57 @@ export const exportMapImage = async (
     ctx.textAlign = "left"
     ctx.textBaseline = "top"
 
-    const textMetrics = ctx.measureText(attributionText)
-    const textWidth = textMetrics.width
+    const padding = Math.round(window.devicePixelRatio * 10)
+    const lineHeight = fontSize * 1.2
+    const lines = [attributionText]
+    let textWidth = ctx.measureText(attributionText).width
     const textHeight = fontSize * 0.9
 
-    const padding = Math.round(window.devicePixelRatio * 10)
-    const xPos = exportCanvas.width - textWidth - padding * 2
-    const yPos = exportCanvas.height - textHeight - padding * 2
+    // On narrow crops, prefer a balanced second line over shrinking the text.
+    if (
+      textWidth + 2 * padding > exportCanvas.width &&
+      textHeight + lineHeight + 2 * padding <= exportCanvas.height
+    ) {
+      for (const match of attributionText.matchAll(/ /g)) {
+        if (match.index === 1) continue // Keep the copyright sign with the first word.
+        const first = attributionText.slice(0, match.index)
+        const second = attributionText.slice(match.index + 1)
+        const width = Math.max(
+          ctx.measureText(first).width,
+          ctx.measureText(second).width,
+        )
+        if (width < textWidth) {
+          textWidth = width
+          lines[0] = first
+          lines[1] = second
+        }
+      }
+    }
+
+    // A single long word or a very short crop can still overflow.
+    const boxWidth = textWidth + padding * 2
+    const boxHeight = textHeight + (lines.length - 1) * lineHeight + padding * 2
+    const scale = Math.min(
+      1,
+      exportCanvas.width / boxWidth,
+      exportCanvas.height / boxHeight,
+    )
+    ctx.scale(scale, scale)
+    const xPos = exportCanvas.width / scale - boxWidth
+    // Keep at least a fifth of the map visible on very shallow crops.
+    // Trim the vertical padding evenly without shrinking the text again.
+    const maxHeight =
+      (0.8 * exportCanvas.width * exportCanvas.height) / (boxWidth * scale * scale)
+    const height = Math.min(boxHeight, maxHeight)
+    const yPadding = padding - (boxHeight - height) / 2
+    const yPos = exportCanvas.height / scale - height
 
     ctx.fillStyle = "white"
-    ctx.fillRect(xPos, yPos, textWidth + padding * 2, textHeight + padding * 2)
+    ctx.fillRect(xPos, yPos, boxWidth, height)
     ctx.fillStyle = "black"
-    ctx.fillText(attributionText, xPos + padding, yPos + padding, textWidth)
+    for (const [i, line] of lines.entries()) {
+      ctx.fillText(line, xPos + padding, yPos + yPadding + i * lineHeight, textWidth)
+    }
   }
 
   // Export the canvas to an image
