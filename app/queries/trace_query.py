@@ -79,9 +79,19 @@ class TraceQuery:
         Returns the file bytes.
         """
         trace = await TraceQuery.get_by_id(trace_id)
-        file_buffer = await TRACE_STORAGE.load(trace['file_id'])
-        file_bytes = TraceFile.decompress_if_needed(file_buffer, trace['file_id'])
-        return file_bytes
+        file_id = trace['file_id']
+        try:
+            file_buffer = await TRACE_STORAGE.load(file_id)
+        except Exception:
+            # Recompression can retire this key between the lookup and the read.
+            # Backends signal a missing object differently. Recheck visibility
+            # and retry only if the key actually changed.
+            current = await TraceQuery.get_by_id(trace_id)
+            if current['file_id'] == file_id:
+                raise
+            file_id = current['file_id']
+            file_buffer = await TRACE_STORAGE.load(file_id)
+        return TraceFile.decompress_if_needed(file_buffer, file_id)
 
     @staticmethod
     async def count_by_user(user_id: UserId) -> int:

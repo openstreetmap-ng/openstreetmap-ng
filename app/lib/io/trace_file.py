@@ -86,6 +86,19 @@ class TraceFile:
         return _CompressResult(result, _ZSTD_SUFFIX, _ZSTD_METADATA)
 
     @staticmethod
+    async def recompress(data: bytes):
+        """Repack the storage frame, preserving the original upload (even an archive)."""
+
+        def repack():
+            original = _ZstdProcessor.decompress(data)
+            return zstd.compress(original, level=22)
+
+        compressed = await to_thread(repack)
+        if len(compressed) >= len(data):
+            return None
+        return _CompressResult(compressed, _ZSTD_SUFFIX, {'zstd_level': '22'})
+
+    @staticmethod
     def decompress_if_needed(buffer: bytes, file_id: StorageKey):
         """Decompress the trace file buffer if needed."""
         return (

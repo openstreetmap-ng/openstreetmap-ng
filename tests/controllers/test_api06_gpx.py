@@ -1,11 +1,18 @@
+import gzip
 from datetime import UTC, datetime
 from math import isclose
+from pathlib import Path
 
 import pytest
 from httpx import AsyncClient
 from starlette import status
 
+from app.lib.io.trace_file import TraceFile
 from app.lib.io.xml_codec import XMLToDict
+from app.lib.storage import TRACE_STORAGE
+from app.models.types import TraceId
+from app.queries.trace_query import TraceQuery
+from app.services import trace_service
 from tests.utils.assert_model import assert_model
 
 
@@ -141,6 +148,29 @@ async def test_gpx_data_formats(client: AsyncClient, gpx: dict):
 
     assert r.content != file
     assert r.headers['Content-Disposition'] == f'attachment; filename="{trace_id}.gpx"'
+
+
+async def test_gpx_recompression_preserves_archive(client: AsyncClient):
+    client.headers['Authorization'] = 'User user1'
+    # Keep enough redundancy to exercise the replacement path. The raw
+    # download must preserve the gzip envelope as well as its XML contents.
+    upload = gzip.compress(Path('tests/data/8473730.gpx').read_bytes(), 0)
+    r = await client.post(
+        '/api/0.6/gpx/create',
+        data={'visibility': 'identifiable', 'description': 'Recompression'},
+        files={'file': ('archive.gpx.gz', upload)},
+    )
+    assert r.is_success, r.text
+    trace_id = TraceId(int(r.text))
+    queue = trace_service._queue  # noqa: SLF001 - synchronize with the lifespan worker
+    assert queue is not None
+    await queue.join()
+    trace = await TraceQuery.get_by_id(trace_id)
+    stored = await TRACE_STORAGE.load(trace['file_id'])
+    assert len(stored) < len((await TraceFile.compress(upload)).data)
+    r = await client.get(f'/api/0.6/gpx/{trace_id}/data')
+    assert r.is_success, r.text
+    assert r.content == upload
 
 
 async def test_gpx_files(client: AsyncClient, gpx: dict):
