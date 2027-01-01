@@ -49,6 +49,7 @@
     "maplibre-gl": "latest",
     "organize-imports-cli": "latest",
     "osm-community-index": "latest",
+    "pdf-lib": "1.17.1",
     "preact": "latest",
     "prettier": "latest",
     "prettier-plugin-jinja-template": "latest",
