@@ -39,6 +39,11 @@ const TRANSPORTMAP_LAYER_CODE = "T" as LayerCode
 const TRACESTRACKTOPO_LAYER_CODE = "P" as LayerCode
 const HOT_LAYER_CODE = "H" as LayerCode
 
+// Vector basemap label (symbol) layers are rendered above the aerial overlay
+// so place names stay visible even at full overlay opacity, but below
+// higher-priority overlays like GPS traces.
+const BASE_SYMBOL_PRIORITY = 55
+
 export const AERIAL_LAYER_ID = "aerial" as LayerId
 export const NOTES_LAYER_ID = "notes" as LayerId
 export const DATA_LAYER_ID = "data" as LayerId
@@ -389,6 +394,22 @@ const LAYER_TYPE_FILTERS: Partial<Record<LayerType, FilterSpecification>> = {
   symbol: ["==", ["geometry-type"], "Point"],
 }
 
+const getRenderedLayerPriority = (map: MaplibreMap, id: string) => {
+  const config = layersConfig.get(resolveExtendedLayerId(id))
+  if (
+    config?.isBaseLayer &&
+    config.specification.type === "vector" &&
+    map.getLayer(id)?.type === "symbol"
+  )
+    return BASE_SYMBOL_PRIORITY
+  return config?.priority ?? 0
+}
+
+const findLayerBeforeId = (map: MaplibreMap, priority: number) =>
+  map
+    .getLayersOrder()
+    .find((id) => priority < getRenderedLayerPriority(map, id))
+
 export const addMapLayer = (
   map: MaplibreMap,
   layerId: LayerId,
@@ -412,11 +433,7 @@ export const addMapLayer = (
   }
 
   const priority = config.priority ?? 0
-  const beforeId: string | undefined = map
-    .getLayersOrder()
-    .find(
-      (id) => priority < (layersConfig.get(resolveExtendedLayerId(id))?.priority ?? 0),
-    )
+  const beforeId = findLayerBeforeId(map, priority)
 
   if (specType === "vector") {
     console.debug("Layers: Adding vector", layerId, "before", beforeId)
@@ -438,6 +455,12 @@ export const addMapLayer = (
 
     // Add layers
     for (const layer of vectorStyle.layers) {
+      const layerPriority =
+        config.isBaseLayer && layer.type === "symbol"
+          ? BASE_SYMBOL_PRIORITY
+          : priority
+      const layerBeforeId =
+        layerPriority === priority ? beforeId : findLayerBeforeId(map, layerPriority)
       const layerObject: AddLayerObject = {
         ...layer,
         id: getExtendedLayerId(layerId, layer.id as LayerType),
@@ -450,7 +473,7 @@ export const addMapLayer = (
           // @ts-expect-error
           layer.source as LayerType,
         )
-      map.addLayer(layerObject, beforeId)
+      map.addLayer(layerObject, layerBeforeId)
     }
   } else {
     console.debug("Layers: Adding", layerId, layerTypes, "before", beforeId)
