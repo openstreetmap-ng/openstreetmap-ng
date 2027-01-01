@@ -21,6 +21,7 @@ from app.lib.standard.pagination import (
     StandardPaginationRequestLike,
     sp_paginate_table,
 )
+from app.lib.text.note_hashtags import OSM_NG_HASHTAG, extract_hashtags
 from app.lib.time.date_utils import utcnow
 from app.models.db.note import Note, note_status
 from app.models.db.note_comment import NoteComment, note_comments_resolve_rich_text
@@ -142,8 +143,13 @@ class _Service(NoteServiceConnect):
 
     @override
     async def create(self, request: CreateRequest, ctx: RequestContext):
+        cleaned_body, hashtags = extract_hashtags(request.body)
         note_id = await NoteService.create(
-            request.location.lon, request.location.lat, request.body
+            request.location.lon,
+            request.location.lat,
+            cleaned_body,
+            extracted_hashtags=hashtags,
+            default_hashtags=(OSM_NG_HASHTAG,),
         )
         return CreateResponse(id=note_id)
 

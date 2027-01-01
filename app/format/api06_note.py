@@ -4,6 +4,7 @@ from shapely import Point, get_coordinates
 from app.config import API_URL, APP_URL
 from app.lib.render import format_style
 from app.lib.render.jinja import render_jinja
+from app.lib.text.note_hashtags import format_comment_text_with_tags
 from app.lib.time.date_utils import format_sql_date, legacy_date
 from app.models.db.note import Note, note_status
 from app.models.db.note_comment import NoteComment
@@ -74,7 +75,7 @@ def _encode_note_comment(comment: NoteComment):
             else {}
         ),
         'action': comment['event'],
-        'text': comment['body'],
+        'text': format_comment_text_with_tags(comment['body'], comment['tags']),
         'html': comment['body_rich'],  # pyright: ignore [reportTypedDictNotRequiredAccess]
     }
 

@@ -1,0 +1,5 @@
+ALTER TABLE note
+ADD COLUMN IF NOT EXISTS tags hstore NOT NULL DEFAULT ''::hstore;
+
+ALTER TABLE note_comment
+ADD COLUMN IF NOT EXISTS tags hstore;

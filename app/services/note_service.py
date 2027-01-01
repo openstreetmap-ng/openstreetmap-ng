@@ -1,4 +1,5 @@
 from asyncio import TaskGroup
+from collections.abc import Iterable
 from datetime import datetime
 from typing import Any
 
@@ -10,6 +11,7 @@ from app.exceptions.context import raise_for
 from app.lib.audit import audit
 from app.lib.auth.context import auth_scopes, auth_user
 from app.lib.http.client import HTTPError
+from app.lib.text.note_hashtags import apply_comment_tags
 from app.lib.text.translation import t, translation_context
 from app.middlewares.request_context_middleware import get_request_ip
 from app.models.db.note import Note
@@ -30,9 +32,22 @@ from app.validators.geometry import validate_geometry
 
 class NoteService:
     @staticmethod
-    async def create(lon: float, lat: float, text: str) -> NoteId:
+    async def create(
+        lon: float,
+        lat: float,
+        text: str,
+        *,
+        tags: dict[str, str] | None = None,
+        default_hashtags: Iterable[str] = (),
+        extracted_hashtags: Iterable[str] = (),
+    ) -> NoteId:
         """Create a note and return its id."""
         point = validate_geometry(Point(lon, lat))
+        note_tags, comment_tags = apply_comment_tags(
+            None,
+            tags,
+            extracted_hashtags=(*extracted_hashtags, *default_hashtags),
+        )
 
         user = auth_user()
         if user is not None:
@@ -51,7 +66,10 @@ class NoteService:
             note_created_at: datetime
             note_id, note_created_at = await db_insert(
                 'note',
-                {'point': t'ST_QuantizeCoordinates({point}, 7)'},
+                {
+                    'point': t'ST_QuantizeCoordinates({point}, 7)',
+                    'tags': note_tags,
+                },
                 returning='id, created_at',
                 conn=conn,
             )
@@ -64,6 +82,7 @@ class NoteService:
                     'note_id': note_id,
                     'event': 'opened',
                     'body': text,
+                    'tags': comment_tags,
                     'created_at': note_created_at,
                 },
                 conn=conn,
@@ -77,7 +96,12 @@ class NoteService:
 
     @staticmethod
     async def comment(
-        note_id: NoteId, text: str, event: GetCommentsResponse_Comment_Event
+        note_id: NoteId,
+        text: str,
+        event: GetCommentsResponse_Comment_Event,
+        *,
+        tags: dict[str, str] | None = None,
+        extracted_hashtags: Iterable[str] = (),
     ):
         """Comment on a note."""
         user = auth_user(required=True)
@@ -133,6 +157,14 @@ class NoteService:
             else:
                 raise NotImplementedError(f'Unsupported note event {event!r}')
 
+            note_tags, comment_tags = apply_comment_tags(
+                note['tags'],
+                tags,
+                extracted_hashtags=extracted_hashtags,
+            )
+            if comment_tags is not None:
+                updates['tags'] = note_tags
+
             comment_id: NoteCommentId
             created_at: datetime
             comment_id, created_at = await db_insert(
@@ -143,6 +175,7 @@ class NoteService:
                     'note_id': note_id,
                     'event': event,
                     'body': text,
+                    'tags': comment_tags,
                 },
                 returning='id, created_at',
                 conn=conn,
@@ -172,6 +205,7 @@ class NoteService:
             'event': event,
             'body': text,
             'body_rich_hash': None,
+            'tags': comment_tags,
             'created_at': created_at,
             'user': user,  # type: ignore
         }
