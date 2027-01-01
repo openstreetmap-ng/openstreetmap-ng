@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 256 256">
+  <title>OpenStreetMap-NG Founders</title>
+  <defs>
+    <path id="map" d="M10 27 67 38 124 17 181 37 241 27 249 75 237 128 248 179 237 232 179 248 124 232 68 248 11 232 17 178 7 128 20 75Z"/>
+    <clipPath id="paper">
+      <use href="#map"/>
+    </clipPath>
+  </defs>
+  <g stroke-linejoin="round">
+    <use href="#map" fill="#d5f0af" stroke="#fff" stroke-width="11"/>
+    <g clip-path="url(#paper)">
+      <path fill="#a7db89" d="M-4 40Q36 29 38 57T71 93L51 133 4 152ZM90 3Q116 26 145 44C188 71 176 34 216 41S253 26 264 3ZM150 250Q121 212 169 199C191 193 202 165 219 168L259 177V256Z"/>
+      <path fill="none" stroke="#8ab772" stroke-width="2.6" d="M76 9C80 58 113 42 126 62S186 65 198 53 239 50 251 70M88 5C96 43 111 29 136 50S176 54 192 42 230 31 249 50M-8 141Q31 128 43 143T92 166M2 154Q28 144 39 155T69 175M184 255C192 221 215 225 241 203M201 253Q209 233 241 217"/>
+      <path fill="none" stroke="#6db8e2" stroke-width="8" d="M-9 193C43 164 92 188 119 133S170 102 191 95 225 55 265 63M116 139C113 173 145 181 140 205S155 247 164 264"/>
+      <path fill="none" stroke="#d47d66" stroke-width="4" d="M58 11 43 60 82 72 98 110M248 116 198 137 209 169 180 207 164 258M83 251 75 220 117 181"/>
+      <path fill="#216b52" opacity=".13" d="M67 35 124 17 132 75 120 128 130 178 124 232 68 248 74 178 64 128 76 75ZM181 34 241 18 249 75 237 128 248 179 237 232 179 248 187 179 176 128 188 75Z"/>
+      <path fill="none" stroke="#fff" stroke-width="3" opacity=".62" d="M124 17 132 75 120 128 130 178 124 232M181 34 188 75 176 128 187 179 179 248"/>
+    </g>
+    <use href="#map" fill="none" stroke="#173b32" stroke-width="5"/>
+    <g fill="#fff" stroke="#102923" stroke-width="11" paint-order="stroke">
+      <path d="M42 151V71H62L95 115V71H115V151H96L62 106V151Z"/>
+      <path d="M208 86 191 97A23 23 0 1 0 193 124H171V107H215V112A43 43 0 1 1 208 86Z"/>
+    </g>
+    <path fill="none" stroke="#173b32" stroke-width="10" stroke-linecap="round" d="M48 208 117 181 180 207 222 181"/>
+    <g stroke="#173b32" stroke-width="6">
+      <circle cx="117" cy="181" r="9" fill="#fff"/>
+      <circle cx="180" cy="207" r="9" fill="#fff"/>
+      <circle cx="222" cy="181" r="7" fill="#fff"/>
+      <circle cx="48" cy="208" r="26" fill="#ffb727"/>
+    </g>
+    <circle cx="48" cy="208" r="6" fill="#173b32"/>
+  </g>
+</svg>
