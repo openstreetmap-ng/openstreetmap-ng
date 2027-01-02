@@ -45,6 +45,13 @@ message GetHistoryRequest {
   StandardPaginationRequest state = 1;
   ElementRef element = 2 [(buf.validate.field).required = true];
   bool tags_diff = 3;
+  optional uint32 page_size = 4 [(buf.validate.field).uint32 = {
+    in: [
+      5,
+      10,
+      20
+    ]
+  }];
 }
 
 message GetHistoryResponse {
