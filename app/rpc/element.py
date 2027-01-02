@@ -29,6 +29,8 @@ from app.models.proto.element_connect import (
 )
 from app.models.proto.element_pb2 import (
     Data,
+    GetDiffRequest,
+    GetDiffResponse,
     GetHistoryRequest,
     GetHistoryResponse,
     GetMapRequest,
@@ -109,6 +111,41 @@ class _Service(Service):
                 at_sequence_id,
                 include_parents_entries=ref_kind == 'element' or element['latest'],
             )
+        )
+
+    @override
+    async def get_diff(self, request: GetDiffRequest, ctx: RequestContext):
+        ref = request.ref
+        tid = typed_element_id(ElementType.Name(ref.type), ElementId(ref.id))
+        refs = [(tid, ref.version)]
+        if ref.version > 1:
+            refs.append((tid, ref.version - 1))
+
+        elements = await ElementQuery.find_by_versioned_refs(refs, limit=len(refs))
+        by_version = {e['version']: e for e in elements}
+        if len(by_version) != len(refs):
+            raise_for.element_not_found(tid)
+
+        # Resolve members on either side of this particular edit. A node in
+        # a way may have moved since the way's previous version, or again
+        # after the changeset closed.
+        after = by_version[ref.version]
+        sequence = after['sequence_id']
+        async with TaskGroup() as tg:
+            after_t = tg.create_task(_build_diff_revision(after, sequence))
+            before_t = (
+                tg.create_task(
+                    _build_diff_revision(
+                        by_version[ref.version - 1], SequenceId(sequence - 1)
+                    )
+                )
+                if ref.version > 1
+                else None
+            )
+
+        return GetDiffResponse(
+            before=before_t.result() if before_t is not None else None,
+            after=after_t.result(),
         )
 
     @override
@@ -208,6 +245,27 @@ class _Service(Service):
 
 service = _Service()
 asgi_app_cls = ServiceASGIApplication
+
+
+async def _build_diff_revision(element: Element, at_sequence_id: SequenceId):
+    type, id = split_typed_element_id(element['typed_id'])
+    location = None
+    if (point := element['point']) is not None:
+        x, y = get_coordinates(point)[0].tolist()
+        location = GetDiffResponse.Revision.Location(lon=round(x, 7), lat=round(y, 7))
+
+    return GetDiffResponse.Revision(
+        ref=ElementVersionRef(type=type, id=id, version=element['version']),
+        visible=element['visible'],
+        tags=element['tags'] or {},
+        context=await _build_context(
+            element,
+            at_sequence_id,
+            include_members_entries=True,
+            include_parents_entries=False,
+        ),
+        location=location,
+    )
 
 
 async def _build_data(

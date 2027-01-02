@@ -14,6 +14,10 @@ service Service {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 
+  rpc GetDiff(GetDiffRequest) returns (GetDiffResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
   rpc GetHistory(GetHistoryRequest) returns (GetHistoryResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
@@ -39,6 +43,30 @@ message GetRequest {
 
 message GetResponse {
   Data element = 1 [(buf.validate.field).required = true];
+}
+
+message GetDiffRequest {
+  ElementVersionRef ref = 1 [(buf.validate.field).required = true];
+}
+
+message GetDiffResponse {
+  message Revision {
+    // Float32 LonLat can collapse distinct positions on the OSM grid.
+    message Location {
+      double lon = 1;
+      double lat = 2;
+    }
+
+    ElementVersionRef ref = 1 [(buf.validate.field).required = true];
+    bool visible = 2;
+    map<string, string> tags = 3;
+    Data.Context context = 4 [(buf.validate.field).required = true];
+    optional Location location = 5;
+  }
+
+  // Absent only for version 1. Deleted versions have visible = false.
+  optional Revision before = 1;
+  Revision after = 2 [(buf.validate.field).required = true];
 }
 
 message GetHistoryRequest {
