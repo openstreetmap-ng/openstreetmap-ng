@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96" role="img" aria-labelledby="founder-title" aria-describedby="founder-desc">
+  <title id="founder-title">OpenStreetMap-NG Founder</title>
+  <desc id="founder-desc">White NG letters on a folded green map with a brass survey mark in the lower right.</desc>
+  <g stroke-linejoin="round">
+    <path fill="#d7efaa" d="M5 6l23 7 21-7 21 7 20-7v69l-20 7-21-7-21 7-23-7Z"/>
+    <path fill="#add98b" d="M28 13l21-7v69l-21 7zm42 0 20-7v69l-20 7Z"/>
+    <path fill="#81c578" d="M49 6l21 7 13-4.5-4 11-15 9-13-7 4-6ZM5 54l14-3 13 10-5 10-15-4-7 2Z"/>
+    <g fill="none">
+      <path stroke="#69b5d7" stroke-width="5" d="M5 63C15 63 16 53 30 56S45 72 56 57 67 39 77 38 85 35 90 27"/>
+      <path stroke="#de876c" stroke-width="2.5" d="M19 11l-3 9 16 7 13-4 12-15M32 27l16 25-8 11 4 14M40 63l-12 4-6 13"/>
+      <path stroke="#294a38" stroke-width="4" d="M5 6l23 7 21-7 21 7 20-7v69l-20 7-21-7-21 7-23-7Z"/>
+    </g>
+    <path fill="#fff" stroke="#17292b" stroke-width="5" paint-order="stroke" d="M14 55V24h7l14 18V24h8v31h-7L22 37v18ZM77 30l-5.5 4.5A9 9 0 1 0 71 45h-7v-6.5h15V40a16 16 0 1 1-2-10Z"/>
+    <circle cx="72" cy="73" r="20" fill="#bd7321" stroke="#352b24" stroke-width="4"/>
+    <circle cx="72" cy="71" r="17" fill="#ffcf5c" stroke="#ffed9b" stroke-width="2"/>
+    <path d="M57 72h4m22 0h4M72 82v4" stroke="#9c5e1a" stroke-width="2"/>
+    <path d="M72 60 83 78H61Z" fill="none" stroke="#593713" stroke-width="3.5"/>
+    <circle cx="72" cy="72" r="2.2" fill="#593713"/>
+  </g>
+</svg>
